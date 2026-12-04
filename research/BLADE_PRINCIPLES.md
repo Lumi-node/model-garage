@@ -1,6 +1,9 @@
-# Validated Blade Principles
+# Blade Principles (hypotheses, not yet established)
 
-These principles were validated through 17 experiments with quantified results.
+> **Status, December 2026: preliminary and not peer-reviewed**
+> These results come from exploratory experiments run in January 2026. A later internal review found that the injection connectors and gates were randomly initialised rather than trained, each condition was run once with sampled decoding, the test sets were small (about 8 questions, scored by keyword match), and there was no sham control. The headline gain did not hold on replication. The numbers and "rules" on this page have not been reproduced. Read them as a record of what was tried, not as findings. Controlled re-runs are planned.
+
+The seven statements below are the January 2026 working hypotheses.
 
 ## The 7 Rules of Capability Transfer
 

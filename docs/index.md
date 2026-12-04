@@ -127,9 +127,9 @@ and build hybrid architectures — all from a beautiful CLI or Python API.
 
 ---
 
-## Backed by Research
+## Research (preliminary)
 
-Model Garage is validated through three peer-reviewed papers with quantified results.
+Model Garage grew out of three exploratory research lines. The write-ups are drafts and have not been peer-reviewed. See each page for its current status.
 
 <div class="grid cards" markdown>
 
@@ -137,8 +137,8 @@ Model Garage is validated through three peer-reviewed papers with quantified res
 
     ---
 
-    Hidden state injection achieves **+14.2% accuracy** on medical reasoning.
-    7 validated principles for capability transfer.
+    Hidden state injection between models. The January 2026 results used untrained
+    connectors and did not hold on replication; nothing is established yet.
 
     [:octicons-arrow-right-24: Read more](research/blades.md)
 
@@ -147,7 +147,7 @@ Model Garage is validated through three peer-reviewed papers with quantified res
     ---
 
     Learned MoE routers show **rho = 0.069** between routing probability and expert quality.
-    482/896 combinations show significant specialization — yet routers ignore it.
+    One model, two runs; the correlation is near zero in both.
 
     [:octicons-arrow-right-24: Read more](research/moe-routing.md)
 
@@ -155,8 +155,8 @@ Model Garage is validated through three peer-reviewed papers with quantified res
 
     ---
 
-    FFN neurons show domain specialization with **r=0.999** scale correlation.
-    **2-4x potential compute reduction** via negative neuron selection.
+    Descriptive neuron activation statistics by domain. The earlier compute-reduction
+    estimate is withdrawn: its sparsity mask was never applied.
 
     [:octicons-arrow-right-24: Read more](research/sparse-pathways.md)
 

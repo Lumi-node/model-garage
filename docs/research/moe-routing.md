@@ -1,5 +1,8 @@
 # Learned Routers Don't Learn: MoE Miscalibration
 
+!!! warning "Status, December 2026: preliminary"
+    Not peer-reviewed. The measurements are from one model (Phi-mini-MoE), in two runs. The near-zero correlation between routing probability and expert quality appears in both runs. The per-domain "best expert" does not reproduce between them, so no specific expert should be cited. Other MoE models have not been tested.
+
 **Paper:** [Learned Routers Don't Learn: Expert Miscalibration in MoE Models](https://github.com/Lumi-node/model-garage/raw/main/research/papers/moe-miscalibration/Learned_Routers_Dont_Learn_MoE_Miscalibration_Young2026.pdf)
 
 ## Summary

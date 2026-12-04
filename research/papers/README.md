@@ -1,6 +1,6 @@
 # Research Papers
 
-Three peer-reviewed papers demonstrating Model Garage capabilities on real problems. Full LaTeX source and compiled PDFs included for transparency and reproducibility.
+Three draft papers from the exploratory work behind Model Garage. **None has been peer-reviewed or submitted.** The LaTeX source and compiled PDFs are included for transparency. A December 2026 review of the underlying experiments found that most of the reported results are not yet established; the notes under each paper say what stands.
 
 ## Papers
 
@@ -8,7 +8,7 @@ Three peer-reviewed papers demonstrating Model Garage capabilities on real probl
 
 **[PDF](blades/main.pdf)** | **[LaTeX Source](blades/main.tex)**
 
-Hidden state injection between specialized models achieves **+14.2% accuracy** on medical reasoning tasks. Establishes 7 validated principles for capability transfer including the N-4 layer rule and same-domain synergy (+27.8%).
+Hidden state injection between specialized models. **Status: not established.** The experiments used randomly initialised connectors, single sampled runs and small keyword-scored test sets, with no sham control. The reported +14.2% did not hold on replication, and the layer rule rests on one run.
 
 *Model Garage modules used: `extract`, `inject`, `snapshot`, `core.hooks`*
 
@@ -18,7 +18,7 @@ Hidden state injection between specialized models achieves **+14.2% accuracy** o
 
 **[PDF](moe-miscalibration/main.pdf)** | **[LaTeX Source](moe-miscalibration/main.tex)**
 
-Per-layer expert isolation reveals that learned MoE routers show **Spearman rho = 0.069** between routing probability and expert quality. **482/896** expert-layer-domain combinations show statistically significant specialization (BH FDR, alpha=0.05), yet the router ignores it. v4.0 experiment with 5x more data, per-layer confidence intervals, and random baselines.
+Per-layer expert isolation reveals that learned MoE routers show **Spearman rho = 0.069** between routing probability and expert quality. **482/896** expert-layer-domain combinations show statistically significant specialization (BH FDR, alpha=0.05), yet routing probability does not track it. v4.0 experiment with 5x more data, per-layer confidence intervals, and random baselines. **Status:** one model, two runs; the near-zero correlation appears in both, the per-domain best expert does not reproduce, and the draft PDF still reports the smaller first run.
 
 *Model Garage modules used: `analyze`, `core.hooks`, `registry`*
 
@@ -28,7 +28,7 @@ Per-layer expert isolation reveals that learned MoE routers show **Spearman rho 
 
 **[PDF](sparse-pathways/main.pdf)** | **[LaTeX Source](sparse-pathways/main.tex)**
 
-FFN neurons exhibit strong domain specialization (~50% in late layers), with **r=0.999 correlation** between model scale and specialization degree. Demonstrates **2-4x potential compute reduction** via negative neuron selection.
+Descriptive statistics on domain-specific FFN neuron activation. **Status: the efficiency result is withdrawn.** The benchmark's sparsity mask was never applied to the model, so the reported quality retention and the 2-4x estimate are not supported.
 
 *Model Garage modules used: `analyze`, `snapshot`, `core.hooks`*
 

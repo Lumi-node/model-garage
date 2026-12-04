@@ -1,5 +1,8 @@
 # Blade Examples
 
+> **Status, December 2026: preliminary and not peer-reviewed**
+> The blade examples here follow the January 2026 experiments. The "N-4" injection layer used throughout rests on a single run and is not an established optimum; the connectors in those experiments were untrained. Use these as starting points and compare against a baseline.
+
 A **blade** is a hidden state injection that transfers a learned capability from a source model to a target model.
 
 ## How Blades Work

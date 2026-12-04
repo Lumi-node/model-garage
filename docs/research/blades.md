@@ -1,10 +1,13 @@
 # Blades: Compositional Capability Enhancement
 
+!!! warning "Status, December 2026: preliminary and not peer-reviewed"
+    These results come from exploratory experiments run in January 2026. A later internal review found that the injection connectors and gates were randomly initialised rather than trained, each condition was run once with sampled decoding, the test sets were small (about 8 questions, scored by keyword match), and there was no sham control. The headline gain did not hold on replication. The numbers and "rules" on this page have not been reproduced. Read them as a record of what was tried, not as findings. Controlled re-runs are planned.
+
 **Paper:** [Blades: Compositional Capability Enhancement Through Hidden State Injection](https://github.com/Lumi-node/model-garage/raw/main/research/papers/blades/Blades_Compositional_Capability_Enhancement_Young2026.pdf)
 
 ## Summary
 
-Hidden state injection between specialized models achieves **+14.2% accuracy** on medical reasoning tasks. The paper establishes **7 validated principles** for capability transfer, tested through 17 experiments with quantified results.
+The January 2026 experiments injected one model's hidden state into another and reported **+14.2% accuracy** on a medical reasoning task, from which the draft paper proposed seven principles for capability transfer. That gain did not hold on replication, and the principles are untested hypotheses; see the status note above.
 
 ## Key Finding
 

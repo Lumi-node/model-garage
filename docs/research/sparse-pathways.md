@@ -1,5 +1,8 @@
 # Sparse Pathways: Domain-Aware Neuron Routing
 
+!!! warning "Status, December 2026: the efficiency result is withdrawn"
+    Not peer-reviewed. The activation statistics on this page are descriptive and come from 5 to 8 prompts per domain. The benchmark behind the compute-reduction estimate was invalid: the sparsity mask was not applied to the model, so every sparsity level scored the same dense model. No speed-up or quality-retention figure stands until a mask is applied, verified and re-scored.
+
 **Paper:** [Sparse Pathways: Domain-Aware Neuron Routing for Efficient Inference](https://github.com/Lumi-node/model-garage/raw/main/research/papers/sparse-pathways/Sparse_Pathways_Domain_Aware_Neuron_Routing_Young2026.pdf)
 
 ## Summary

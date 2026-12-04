@@ -93,11 +93,12 @@ debate = SelfDebate(
 ```
 
 !!! tip "Layer Selection"
-    The **N-4 rule** from the [Blades research](../research/blades.md) applies here too.
-    For a 12-layer model, layer 8 (= 12 - 4) tends to produce the best results.
+    Which layer works best is an open question. The earlier "N-4 rule" from the
+    [Blades research](../research/blades.md) rests on a single run and is not established.
+    Try several layers and compare against a baseline.
 
 ## Next Steps
 
-- Read the [Blades paper](../research/blades.md) for the validated principles behind injection
+- Read the [Blades research page](../research/blades.md) for the injection experiments and their current status
 - [Analyze](analysis.md) how debate affects hidden state statistics
 - [Extract](extraction.md) the debate layer for use in other models

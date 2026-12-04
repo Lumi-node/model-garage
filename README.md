@@ -13,12 +13,12 @@
   <a href="https://github.com/Lumi-node/model-garage/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-blue?style=flat-square" alt="License"></a>
   <a href="https://www.python.org/downloads/"><img src="https://img.shields.io/pypi/pyversions/model-garage?style=flat-square" alt="Python"></a>
   <img src="https://img.shields.io/badge/models-70%2B%20across%2018%20vendors-green?style=flat-square" alt="Models">
-  <img src="https://img.shields.io/badge/tests-77%20passing-brightgreen?style=flat-square" alt="Tests">
+  <img src="https://img.shields.io/badge/tests-pytest-brightgreen?style=flat-square" alt="Tests">
 </p>
 
 ---
 
-Component-level model surgery, analysis, and composition. Extract attention heads, swap FFN layers between models, inject capability blades, and build hybrid architectures — all from a beautiful CLI or Python API.
+Component-level model surgery and analysis. Extract attention and FFN modules, capture and inject hidden states, and compare models for compatible parts — all from a CLI or Python API. The package does not yet swap parts between models or save an edited model as a checkpoint.
 
 People used to be "Gear Heads" — they could fine-tune actual car engines manually. Model Garage brings that same hands-on philosophy to neural networks. Open the hood, understand the parts, swap what you need.
 
@@ -164,7 +164,9 @@ with SelfDebate(model, layer_idx=6, reconciliation_method="gated"):
 
 ## Supported Architectures
 
-### Decomposition Families (Full Surgery Support)
+### Decomposition Families
+
+The test suite exercises GPT-2 and DistilGPT-2. The other families have decomposer mappings and have not been tested end to end.
 
 | Family | Models | Capabilities |
 |--------|--------|-------------|
@@ -204,20 +206,25 @@ Query → Embedding → Cosine Similarity → Best Expert(s) → DAG Execution
 
 Adding a new family? See [CONTRIBUTING.md](CONTRIBUTING.md).
 
-## Research Papers
+## Research
 
-Model Garage is backed by three peer-reviewed research papers demonstrating its capabilities on real problems:
+Model Garage grew out of exploratory experiments in cross-model hidden-state injection ("blades"),
+MoE routing and neuron sparsity. Three draft write-ups are in [research/](research/). **They are
+preliminary and have not been peer-reviewed.**
 
-### [Blades: Compositional Capability Enhancement Through Hidden State Injection](research/)
-Hidden state injection between specialized models achieves **+14.2% accuracy** on medical reasoning tasks. Establishes **7 validated principles** for capability transfer including the N-4 layer rule and same-domain synergy (+27.8%). Uses Model Garage's `extract`, `inject`, and `snapshot` modules.
+- **Blades (hidden-state injection).** The January 2026 experiments used randomly initialised
+  connectors, single sampled runs and small keyword-scored test sets, with no sham control. The
+  headline gain did not hold on replication, and the "layer rule" rests on one run. Nothing here is
+  established yet.
+- **MoE router calibration.** On one model (Phi-mini-MoE), in two runs, routing probability and
+  measured expert quality are close to uncorrelated (Spearman rho = 0.069 in the larger run; the
+  per-domain intervals span zero). The per-domain "best expert" does not reproduce between runs. Other models are untested.
+- **Sparse pathways.** Neuron activation statistics by domain are descriptive (a few prompts per
+  domain). The benchmark behind the earlier compute-reduction estimate was invalid, because the
+  sparsity mask was not applied to the model.
 
-### [Learned Routers Don't Learn: Expert Miscalibration in MoE Models](research/)
-Per-layer expert isolation reveals that learned MoE routers show **Spearman rho = 0.069** between routing probability and expert quality. **482/896** expert-layer-domain combinations show statistically significant specialization (BH FDR, alpha=0.05), yet the router ignores it. v4.0 results with 5x more data, per-layer CIs, and random baselines. Uses Model Garage's `analyze` and `core.hooks` modules.
-
-### [Sparse Pathways: Domain-Aware Neuron Routing for Efficient Inference](research/)
-FFN neurons exhibit strong domain specialization (~50% in late layers), with **r=0.999 correlation** between model scale and specialization degree. Demonstrates **2-4x potential compute reduction** via negative neuron selection. Uses Model Garage's `analyze` and `snapshot` modules.
-
-See [research/](research/) for the full findings, blade principles, and experiment index.
+These are being re-run with baselines, sham controls, multiple seeds and a check that each edit was
+applied. See [research/](research/) for the drafts and the experiment index.
 
 ## CLI Commands
 
@@ -245,7 +252,7 @@ model-garage/
 │   ├── snapshot/     # Hidden state capture
 │   └── models/       # Model family adapters
 ├── examples/         # Runnable example scripts
-├── research/         # Validated findings & principles
+├── research/         # Draft write-ups and experiment notes (preliminary)
 ├── tests/            # Unit & integration tests
 └── docs/             # Documentation
 ```

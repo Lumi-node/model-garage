@@ -1,6 +1,6 @@
 # Research
 
-Model Garage is validated through three peer-reviewed research papers demonstrating its capabilities on real problems. Each paper uses Model Garage modules directly and reports quantified, reproducible results.
+Model Garage grew out of three exploratory research lines. The write-ups below are drafts. **None has been peer-reviewed**, and the December 2026 review of the underlying experiments found that most of the reported results are not yet established. Each page states its current status.
 
 ## Papers
 
@@ -10,7 +10,7 @@ Model Garage is validated through three peer-reviewed research papers demonstrat
 
     ---
 
-    Hidden state injection between specialized models achieves **+14.2% accuracy** on medical reasoning tasks. Establishes **7 validated principles** for capability transfer including the N-4 layer rule and same-domain synergy (+27.8%).
+    Hidden state injection between specialized models. Preliminary: the January 2026 experiments used untrained connectors, single sampled runs and no sham control, and the headline gain did not hold on replication.
 
     *Modules used:* `extract`, `inject`, `snapshot`, `core.hooks`
 
@@ -20,7 +20,7 @@ Model Garage is validated through three peer-reviewed research papers demonstrat
 
     ---
 
-    Per-layer expert isolation reveals that learned MoE routers show **Spearman rho = 0.069** between routing probability and expert quality. **482/896** expert-layer-domain combinations show statistically significant specialization, yet the router ignores it.
+    Per-layer expert isolation reveals that learned MoE routers show **Spearman rho = 0.069** between routing probability and expert quality. **482/896** expert-layer-domain combinations show statistically significant specialization. One model, two runs; the per-domain best expert does not reproduce.
 
     *Modules used:* `analyze`, `core.hooks`, `registry`
 
@@ -30,7 +30,7 @@ Model Garage is validated through three peer-reviewed research papers demonstrat
 
     ---
 
-    FFN neurons exhibit strong domain specialization (~50% in late layers), with **r=0.999 correlation** between model scale and specialization degree. Demonstrates **2-4x potential compute reduction** via negative neuron selection.
+    Descriptive statistics on domain-specific FFN neuron activation. The compute-reduction estimate is withdrawn: the benchmark's sparsity mask was never applied to the model.
 
     *Modules used:* `analyze`, `snapshot`, `core.hooks`
 

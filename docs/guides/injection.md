@@ -49,7 +49,10 @@ with LayerInjector(model) as injector:
 
 ## Blade Injection
 
-Blades are pre-trained hidden state modifications that transfer capabilities between models. See the [Blades research paper](../research/blades.md) for the validated principles.
+Blades are hidden state modifications taken from one model and injected into another. See the [Blades research page](../research/blades.md) for the experiments.
+
+!!! warning "Status, December 2026: preliminary and not peer-reviewed"
+    The rules listed below come from the January 2026 experiments, which used untrained connectors, single sampled runs and no sham control. They are hypotheses to test, not established results.
 
 ```python
 from model_garage.inject.debate import SelfDebate
