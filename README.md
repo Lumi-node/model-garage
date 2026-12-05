@@ -18,7 +18,7 @@
 
 ---
 
-Component-level model surgery and analysis. Extract attention and FFN modules, capture and inject hidden states, and compare models for compatible parts — all from a CLI or Python API. The package does not yet swap parts between models or save an edited model as a checkpoint.
+Component-level model surgery and analysis. Extract attention and FFN modules, capture and inject hidden states, and compare models for compatible parts — all from a CLI or Python API. The surgery harness swaps same-shape parts (heads, MLP blocks, layers, neurons, the output head) between models of one family, with a baseline, sham controls, a read-back that the edit was applied, and a save-and-reload check. Moving a part between models of different shapes is not supported.
 
 People used to be "Gear Heads" — they could fine-tune actual car engines manually. Model Garage brings that same hands-on philosophy to neural networks. Open the hood, understand the parts, swap what you need.
 

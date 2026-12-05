@@ -118,6 +118,7 @@ nav:
     - Injection: guides/injection.md
     - Analysis: guides/analysis.md
     - Composition: guides/composition.md
+    - Surgery Harness: guides/surgery.md
     - Self-Debate: guides/debate.md
     - CLI Reference: guides/cli.md
   - Research:
@@ -131,6 +132,7 @@ nav:
     - Inject: reference/inject.md
     - Analyze: reference/analyze.md
     - Compose: reference/compose.md
+    - Surgery: reference/surgery.md
     - Registry: reference/registry.md
     - Snapshot: reference/snapshot.md
   - Philosophy: philosophy.md

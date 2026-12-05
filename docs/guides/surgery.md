@@ -1,0 +1,142 @@
+# Surgery Harness
+
+Swap, exchange, ablate or perturb a part of a model, and measure the result with the arms
+that make it worth reading.
+
+An edit to a model can look like a result and be nothing: the edit was never applied, the
+scorer ran a different copy of the model, or any change of that size would have done the
+same. The harness runs the same checks around every edit so those cases are reported
+instead of published.
+
+## What a run contains
+
+| Arm or check | What it shows |
+|---|---|
+| **Baseline**, scored twice | The untouched model's score, and how much the scorer moves on its own |
+| **Identity** | The part written back into itself changes nothing, to the last bit |
+| **Treatment** | The edit, read back from the model before and after scoring |
+| **Location shams** | The same edit at other places: is it *these* parts, or any parts? |
+| **Noise shams** | The same place changed by the same amount at random: is it the donor's *content*? |
+| **Module ran** | The edited module's forward pass was counted during scoring |
+| **Nothing else changed** | Every other weight has the checksum it had before |
+| **Restored** | After each arm the model is exactly what it was |
+| **Recompile** (optional) | The edited model survives save and reload |
+| **Folds** | The effect on disjoint sets of items, as replication |
+
+A run is `valid` only if the required checks pass. A run that is not valid says which
+check failed.
+
+## A head swap
+
+```python
+import torch
+from transformers import AutoModelForCausalLM, AutoTokenizer
+from model_garage.surgery import (
+    ChoiceTask, Experiment, PartRef, SwapEdit, location_shams, noise_shams,
+)
+
+target = AutoModelForCausalLM.from_pretrained("base-model", dtype=torch.float32).eval()
+donor = AutoModelForCausalLM.from_pretrained("its-fine-tune", dtype=torch.float32).eval()
+tokenizer = AutoTokenizer.from_pretrained("base-model")
+
+# (prompt, choices, index of the right choice); each choice starts with its space
+items = [("Question: Which is a mammal?\nAnswer:", [" a trout", " a bat", " a wasp"], 1), ...]
+task = ChoiceTask(tokenizer, items, metric="margin")
+
+refs = [PartRef.head(layer=3, head=5)]
+treatment = SwapEdit(donor, refs, donor_name="its-fine-tune")
+shams = location_shams(donor, target, refs, n=20, seed=0)   # other heads of the donor
+shams += noise_shams(target, treatment, n=10, seed=0)       # same head, random change
+
+result = Experiment(
+    target, task, name="head-swap-L3H5", part="attention_head", operation="swap",
+    source="its-fine-tune", target="base-model",
+).run(treatment, shams=shams, folds=3, recompile=True)
+
+print(result.summary())
+result.save("results/head_swap_L3H5.json")
+```
+
+The target model is edited in place and restored after every arm. If an arm leaves it
+changed, the run stops with `SurgeryIntegrityError`.
+
+## Parts
+
+`PartRef` names a part; the harness resolves it to the exact weights the part owns.
+
+| Constructor | Part |
+|---|---|
+| `PartRef.head(layer, head)` | One attention head: its query, key and value rows and its output columns |
+| `PartRef.kv_group(layer, group)` | One shared key/value head (models with grouped key/value heads) |
+| `PartRef.attention(layer)` | The whole attention module of a layer |
+| `PartRef.mlp(layer)` | The whole MLP of a layer |
+| `PartRef.neuron(layer, n)` | One MLP neuron: its row going in and its column coming out |
+| `PartRef.whole_layer(layer)` | Everything in the layer, norms included |
+| `PartRef.embedding()`, `PartRef.output_head()`, `PartRef.final_norm()` | The ends of the model |
+| `PartRef.whole_model()` | Every weight |
+
+Two facts travel with a resolved part as notes, and end up in the result file:
+
+- **Shared keys and values.** Where several query heads read one key/value head (grouped
+  query attention), a single head owns only its query rows and output columns.
+  `PartRef.head(..., with_shared_kv=True)` also takes the shared key/value head, and says
+  which other heads that changes.
+- **Tied output head.** Where the output head is the same tensor as the input embedding,
+  swapping one swaps the other.
+
+## Edits
+
+| Edit | What it does |
+|---|---|
+| `SwapEdit(donor, refs)` | Copy parts from a donor of the same shape. `mapping=[(donor_part, target_part)]` moves a part to another place; `alpha` blends instead of replacing |
+| `ExchangeEdit([(a, b)])` | Exchange two parts inside one model |
+| `AblateEdit(refs)` | Set a part to zero (`roles=["o"]` zeroes only a head's output columns) |
+| `NoiseEdit(refs, relative=0.1)` | Add random noise of a chosen size |
+| `IdentityEdit(refs)` | Write a part back into itself |
+
+Shapes and dtypes must match exactly; a mismatch raises `ShapeMismatch` before anything is
+written. Every edit has `apply`, `readback` and `revert`, and can be used without the
+runner.
+
+## Scoring
+
+The built-in tasks are teacher-forced: they read the probability of a known continuation,
+so the same model always gets the same score and there is no generation length to choose.
+
+- `LogProbTask(tokenizer, [(prompt, target), ...])`: mean log-probability of the target.
+- `ChoiceTask(tokenizer, [(prompt, choices, answer), ...])`: each choice is scored by its
+  own text. `metric="accuracy"` or `metric="margin"`.
+- `CallableTask(name, n_items, fn)`: any function that returns one score per item.
+
+Items are never truncated. An item longer than `max_tokens` is an error.
+
+## Replication
+
+The edits here are deterministic: no training, no sampling. Running the same edit twice
+gives the same numbers, so repeating a run is not replication. `folds=k` splits the items
+into `k` disjoint sets and reports the effect on each. The `evidence` block of the result
+counts those folds as its replications and says so.
+
+## Check a new model first
+
+```bash
+python -m model_garage.surgery.selfcheck path/or/hub-id --recompile
+```
+
+The self-check needs no data. It exchanges two whole heads of a layer, which only relabels
+them and must leave the outputs unchanged, then exchanges only their query rows, which
+must change the outputs. It does the same for sixteen pairs of MLP neurons, checks that
+every attention and MLP weight belongs to exactly one part, and confirms the weights are
+restored. The exit code is 0 only if everything passed.
+
+Three weight layouts are supported: GPT-2, Llama-style (Llama, Mistral, Gemma, Qwen) and
+Phi-3. A model with another layout is refused with a message that says what was found.
+
+## What it does not do
+
+- It does not move a part between models of different shapes. That needs a trained
+  interface, which is a different experiment.
+- It does not edit activations (injection, steering). Those are in
+  [Injection](injection.md).
+- It does not decide whether an effect matters. It reports the effect, its interval, where
+  it falls among the shams, and whether the run was valid.
