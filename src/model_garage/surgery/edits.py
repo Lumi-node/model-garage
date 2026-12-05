@@ -410,7 +410,11 @@ class IdentityEdit(WeightEdit):
 
     def _plan(self, model, table):
         parts = resolve_all(model, self.refs)
-        plan = [(s, s.view(table).detach().clone()) for part in parts for s in part.slices]
+        # Copies are held on the CPU: an identity edit over a whole model must not need
+        # a second copy of it on the GPU.
+        plan = [
+            (s, s.view(table).detach().to("cpu", copy=True)) for part in parts for s in part.slices
+        ]
         return parts, plan
 
 

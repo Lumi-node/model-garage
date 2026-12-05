@@ -314,3 +314,23 @@ def test_layout_is_read_once_per_model():
     model = tiny("gpt2", 1)
     assert detect_layout(model) is detect_layout(model)
     assert detect_layout(tiny("gpt2", 2)) is not detect_layout(model)
+
+
+def test_logprob_task_takes_token_ids_as_they_are():
+    model, tok = tiny("llama", 1), ToyTokenizer()
+    data = items(6)
+    from_text = LogProbTask(tok, data, batch_size=3)
+    as_ids = [
+        (
+            tok(p, add_special_tokens=True)["input_ids"],
+            tok(t, add_special_tokens=False)["input_ids"],
+        )
+        for p, t in data
+    ]
+    from_ids = LogProbTask(tok, as_ids, batch_size=3)
+    assert torch.equal(from_text.score(model), from_ids.score(model))
+    assert from_text.fingerprint() == from_ids.fingerprint()
+    mixed = LogProbTask(tok, [(data[0][0], as_ids[0][1])])
+    assert mixed.score(model)[0].item() == from_text.score(model)[0].item()
+    with pytest.raises(ValueError, match="no tokens"):
+        LogProbTask(tok, [("prompt", [])])

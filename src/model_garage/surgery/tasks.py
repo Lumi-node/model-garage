@@ -37,7 +37,10 @@ class Task(Protocol):
         """A hash of the items and settings, so two results can be checked to match."""
 
 
-def _encode(tokenizer, text: str, special: bool) -> list[int]:
+def _encode(tokenizer, text, special: bool) -> list[int]:
+    """Token ids for a piece of text. A list of ids is taken as already tokenised."""
+    if not isinstance(text, str):
+        return [int(t) for t in text]
     return list(tokenizer(text, add_special_tokens=special)["input_ids"])
 
 
@@ -62,6 +65,10 @@ class LogProbTask:
     ``items`` are ``(prompt, target)`` pairs. The score of an item is the mean (or sum)
     of the log-probabilities of the target's tokens. If the target should start with a
     space, put the space in the target.
+
+    Either side can be given as a list of token ids instead of text, and is then used
+    as it is. That is how to score a continuation another model produced, token for
+    token, without decoding it and tokenising it again.
     """
 
     binary = False
@@ -84,7 +91,13 @@ class LogProbTask:
         self.name = name
         self.batch_size = int(batch_size)
         self.reduction = reduction
-        self.items = [(str(p), str(t)) for p, t in items]
+        self.items = [
+            (
+                p if isinstance(p, str) else [int(x) for x in p],
+                t if isinstance(t, str) else [int(x) for x in t],
+            )
+            for p, t in items
+        ]
         pad = getattr(tokenizer, "pad_token_id", None)
         if pad is None:
             pad = getattr(tokenizer, "eos_token_id", None)
