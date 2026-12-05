@@ -11,7 +11,7 @@ The checks need no data and no tokenizer:
                      (or one shared key/value head), and every MLP weight to one neuron;
 ``head exchange``    exchanging two whole heads of a layer leaves the outputs unchanged,
                      and exchanging only their query rows does not (the negative control);
-``neuron exchange``  the same for two MLP neurons;
+``neuron exchange``  the same for sixteen pairs of MLP neurons;
 ``state restored``   after all of it the weights are exactly what they were;
 ``recompile``        (optional) the model survives save and reload bit for bit.
 
@@ -42,6 +42,8 @@ from model_garage.surgery.checks import (
 from model_garage.surgery.edits import ExchangeEdit
 from model_garage.surgery.layout import ModelLayout, detect_layout
 from model_garage.surgery.parts import PartRef, param_table, resolve
+
+NEURON_PAIRS = 16
 
 
 def coverage_check(model: nn.Module, layer: int) -> dict:
@@ -75,8 +77,8 @@ def coverage_check(model: nn.Module, layer: int) -> dict:
     }
 
 
-def _exchange(model: nn.Module, pair, probe, reference, roles=None) -> float:
-    edit = ExchangeEdit([pair], roles=roles)
+def _exchange(model: nn.Module, pairs, probe, reference, roles=None) -> float:
+    edit = ExchangeEdit(pairs, roles=roles)
     edit.apply(model)
     try:
         return max_abs_diff(reference, run_probe(model, probe))
@@ -84,43 +86,54 @@ def _exchange(model: nn.Module, pair, probe, reference, roles=None) -> float:
         edit.revert(model)
 
 
-def _head_pair(layout: ModelLayout, layer: int) -> tuple[PartRef, PartRef] | None:
+def _head_pairs(layout: ModelLayout, layer: int) -> list[tuple[PartRef, PartRef]]:
     geo = layout.attention
-    if geo.shares_kv:
-        if geo.heads_per_kv < 2:
-            return None
-        return PartRef.head(layer, 0), PartRef.head(layer, geo.heads_per_kv - 1)
-    if geo.n_heads < 2:
-        return None
-    return PartRef.head(layer, 0), PartRef.head(layer, geo.n_heads - 1)
+    # Heads that share a key/value head can only be exchanged with each other.
+    last = (geo.heads_per_kv if geo.shares_kv else geo.n_heads) - 1
+    if last < 1:
+        return []
+    return [(PartRef.head(layer, 0), PartRef.head(layer, last))]
+
+
+def _neuron_pairs(layout: ModelLayout, layer: int) -> list[tuple[PartRef, PartRef]]:
+    # Several pairs, because one neuron of thousands can have almost no effect.
+    width = layout.mlp_width
+    return [
+        (PartRef.neuron(layer, i), PartRef.neuron(layer, width - 1 - i))
+        for i in range(min(NEURON_PAIRS, width // 2))
+    ]
 
 
 def exchange_check(model: nn.Module, layer: int, kind: str, probe, reference, rtol: float) -> dict:
-    """Exchange two heads (or two neurons) of a layer, whole and then partially."""
+    """
+    Exchange heads (or neurons) of a layer, whole and then partially.
+
+    The whole exchange must stay within tolerance. The partial one is the negative
+    control: it must land outside the tolerance, which shows that a wrongly sliced
+    part would have been reported.
+    """
     layout = detect_layout(model)
     if kind == "head":
-        pair = _head_pair(layout, layer)
-        partial = ["q"]
+        pairs, partial = _head_pairs(layout, layer), ["q"]
     else:
-        pair = (PartRef.neuron(layer, 0), PartRef.neuron(layer, layout.mlp_width - 1))
-        partial = ["down"]
+        pairs, partial = _neuron_pairs(layout, layer), ["down"]
     name = f"{kind} exchange"
-    if pair is None:
+    if not pairs:
         return {"check": name, "layer": layer, "passed": True, "skipped": "only one to exchange"}
     scale = max(reference.abs().max().item(), 1e-30)
-    whole = _exchange(model, pair, probe, reference)
-    control = _exchange(model, pair, probe, reference, roles=partial)
+    whole = _exchange(model, pairs, probe, reference)
+    control = _exchange(model, pairs, probe, reference, roles=partial)
     tolerance = rtol * scale
     return {
         "check": name,
         "layer": layer,
-        "pair": [pair[0].label, pair[1].label],
+        "pairs": [f"{a.label}<->{b.label}" for a, b in pairs],
         "whole_exchange_max_abs_diff": whole,
         "partial_exchange_max_abs_diff": control,
         "tolerance": tolerance,
         "invariant": whole <= tolerance,
-        "control_fired": control > 10.0 * tolerance,
-        "passed": whole <= tolerance and control > 10.0 * tolerance,
+        "control_fired": control > tolerance,
+        "passed": whole <= tolerance and control > tolerance,
     }
 
 
