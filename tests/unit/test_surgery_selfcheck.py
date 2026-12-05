@@ -14,6 +14,8 @@ def test_selfcheck_passes_and_recompiles(kind):
     assert report["passed"], _format(report)
     names = [c["check"] for c in report["checks"]]
     assert names.count("head exchange") == 3 and names.count("neuron exchange") == 3
+    assert names.count("key/value pairing") == 3
+    assert names.count("key/value group exchange") == (3 if kind == "llama-gqa" else 0)
     assert names[-2:] == ["state restored", "recompile"]
     assert "selfcheck: PASS" in _format(report)
 
@@ -29,10 +31,56 @@ def test_a_wrongly_sliced_head_is_reported(kind, monkeypatch):
     monkeypatch.setattr(parts, "_key_value_slices", wrong_keys_and_values)
     report = run_selfcheck(tiny(kind, 3))
     assert not report["passed"]
-    failed = [c for c in report["checks"] if not c["passed"]]
-    assert failed and all(c["check"] == "head exchange" for c in failed)
-    assert all(c["invariant"] is False for c in failed)
+    failed = {c["check"] for c in report["checks"] if not c["passed"]}
+    assert failed == {"head exchange", "key/value pairing"}
     assert "selfcheck: FAIL" in _format(report)
+
+
+@pytest.mark.parametrize("kind", ["gpt2", "llama", "phi3"])
+def test_keys_and_values_assigned_in_reverse_order_are_reported(kind, monkeypatch):
+    # A symmetric exchange (first head with last) cannot see this one.
+    real = parts._key_value_slices
+
+    def reversed_groups(layout, table, layer, group):
+        return real(layout, table, layer, layout.attention.n_kv_heads - 1 - group)
+
+    monkeypatch.setattr(parts, "_key_value_slices", reversed_groups)
+    report = run_selfcheck(tiny(kind, 3))
+    failed = {c["check"] for c in report["checks"] if not c["passed"]}
+    assert "key/value pairing" in failed and "head exchange" in failed
+
+
+def test_shared_key_value_heads_given_to_the_wrong_group_are_reported(monkeypatch):
+    # With two groups, exchanging them looks the same whichever group owns which rows,
+    # so only the pairing check can see this.
+    real = parts._key_value_slices
+
+    def other_group(layout, table, layer, group):
+        return real(layout, table, layer, (group + 1) % layout.attention.n_kv_heads)
+
+    monkeypatch.setattr(parts, "_key_value_slices", other_group)
+    report = run_selfcheck(tiny("llama-gqa", 3))
+    assert not report["passed"]
+    failed = {c["check"] for c in report["checks"] if not c["passed"]}
+    assert failed == {"key/value pairing"}
+    exchange = [c for c in report["checks"] if c["check"] == "key/value group exchange"]
+    assert exchange and all(c["passed"] for c in exchange)
+
+
+def test_only_the_key_rows_being_wrong_is_reported(monkeypatch):
+    real = parts._key_value_slices
+
+    def wrong_keys_only(layout, table, layer, group):
+        right = real(layout, table, layer, group)
+        wrong = real(layout, table, layer, (group + 1) % layout.attention.n_kv_heads)
+        return [w if w.role == "k" else r for r, w in zip(right, wrong, strict=True)]
+
+    monkeypatch.setattr(parts, "_key_value_slices", wrong_keys_only)
+    report = run_selfcheck(tiny("llama-gqa", 3))
+    pairing = [c for c in report["checks"] if c["check"] == "key/value pairing"]
+    assert pairing and not any(c["passed"] for c in pairing)
+    assert all(c["value_vs_output_max_abs_diff"] <= c["tolerance"] for c in pairing)
+    assert all(c["balanced_scaling_max_abs_diff"] > c["tolerance"] for c in pairing)
 
 
 def test_an_off_by_one_head_boundary_is_reported(monkeypatch):

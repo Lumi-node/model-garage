@@ -12,6 +12,7 @@ from model_garage.surgery import (
     IdentityEdit,
     NoiseEdit,
     PartRef,
+    ScaleEdit,
     ShapeMismatch,
     SwapEdit,
     changed_params,
@@ -23,6 +24,7 @@ from model_garage.surgery import (
     run_selfcheck,
     state_checksums,
 )
+from model_garage.surgery import edits as edits_module
 from tests.unit._tiny import KINDS, states_equal, tiny
 
 
@@ -232,3 +234,108 @@ def test_overlapping_parts_revert_cleanly():
     assert edit.readback(target).ok
     edit.revert(target)
     assert states_equal(target, original)
+
+
+# -- recovery and misuse --------------------------------------------------------------
+
+
+@pytest.mark.parametrize("error", [RuntimeError, KeyboardInterrupt])
+def test_an_edit_that_fails_part_way_leaves_the_model_as_it_was(error, monkeypatch):
+    donor, target = tiny("llama", 1), tiny("llama", 2)
+    original = copy.deepcopy(target)
+    real, calls = edits_module.checksum, {"n": 0}
+
+    def fails_on_the_third_slice(tensor):
+        calls["n"] += 1
+        if calls["n"] == 3:
+            raise error("out of memory")
+        return real(tensor)
+
+    monkeypatch.setattr(edits_module, "checksum", fails_on_the_third_slice)
+    edit = SwapEdit(donor, [PartRef.whole_layer(1)])
+    with pytest.raises(error):
+        edit.apply(target)
+    assert states_equal(target, original)  # the two slices already written were put back
+    assert not edit.applied
+
+    monkeypatch.setattr(edits_module, "checksum", real)
+    edit.apply(target)  # and the edit is still usable
+    assert edit.readback(target).ok
+    edit.revert(target)
+    assert states_equal(target, original)
+
+
+def test_the_original_weights_are_kept_on_the_cpu():
+    donor, target = tiny("llama", 1), tiny("llama", 2)
+    edit = SwapEdit(donor, [PartRef.mlp(0)])
+    edit.apply(target)
+    assert all(old.device.type == "cpu" for _, old in edit._backup)
+
+
+def test_an_edit_cannot_be_reverted_or_read_back_on_another_model():
+    donor, target, other = tiny("llama", 1), tiny("llama", 2), tiny("llama", 3)
+    untouched = copy.deepcopy(other)
+    edit = SwapEdit(donor, [PartRef.head(1, 2)])
+    edit.apply(target)
+    with pytest.raises(EditError, match="different model"):
+        edit.revert(other)
+    assert states_equal(other, untouched)
+    assert not edit.readback(other).ok
+    noise = NoiseEdit([PartRef.mlp(0)], relative=0.1, seed=0)
+    noise.apply(target)
+    assert not noise.readback(other).ok
+    with pytest.raises(EditError, match="different model"):
+        noise.revert(other)
+
+
+def test_a_donor_that_shares_memory_with_the_target_is_read_before_it_is_written():
+    target = tiny("llama", 5)
+    expected = copy.deepcopy(target)
+    ExchangeEdit([(PartRef.head(1, 0), PartRef.head(1, 3))]).apply(expected)
+
+    alias = copy.copy(target)  # a second module object over the same parameter tensors
+    assert alias is not target
+    swap = SwapEdit(
+        alias,
+        mapping=[
+            (PartRef.head(1, 0), PartRef.head(1, 3)),
+            (PartRef.head(1, 3), PartRef.head(1, 0)),
+        ],
+    )
+    swap.apply(target)
+    assert states_equal(target, expected)  # a true exchange, not head 0 copied twice
+    result = swap.readback(target)
+    assert result.ok and result.method == "checksum"  # comparing with the alias proves nothing
+
+
+def test_noise_keeps_its_size_when_the_weights_are_low_precision():
+    model = tiny("llama", 9, dtype=torch.bfloat16)
+    ref = PartRef.attention(1)
+    table = param_table(model)
+    wanted = [
+        1e-3 * s.view(table).to(torch.float64).norm().item() for s in resolve(model, ref).slices
+    ]
+    edit = NoiseEdit([ref], norms=wanted, seed=0)
+    receipt = edit.apply(model)
+    asked = sum(n * n for n in wanted) ** 0.5
+    # Rounding small noise to bfloat16 used to shrink it by tens of percent.
+    assert receipt.delta_norm == pytest.approx(asked, rel=0.05)
+    assert edit.size_ratio == pytest.approx(1.0, abs=0.05)
+    assert edit.describe()["size_ratio"] == edit.size_ratio
+
+
+def test_scaling_queries_down_and_keys_up_leaves_the_function_unchanged():
+    model = tiny("phi3", 4)
+    probe = make_probe(model)
+    reference = run_probe(model, probe)
+    head = [PartRef.head(1, 2)]
+    balanced = ScaleEdit([(head, {"q": 0.5, "k": 2.0})])
+    balanced.apply(model)
+    assert torch.equal(run_probe(model, probe), reference)  # powers of two: exact
+    balanced.revert(model)
+    lopsided = ScaleEdit([(head, {"k": 2.0})])
+    lopsided.apply(model)
+    assert not torch.equal(run_probe(model, probe), reference)
+    lopsided.revert(model)
+    with pytest.raises(ValueError):
+        ScaleEdit([(head, {"nonexistent": 2.0})]).apply(model)

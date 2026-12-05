@@ -13,18 +13,24 @@ instead of published.
 | Arm or check | What it shows |
 |---|---|
 | **Baseline**, scored twice | The untouched model's score, and how much the scorer moves on its own |
-| **Identity** | The part written back into itself changes nothing, to the last bit |
+| **Identity** | The part written back into itself changes nothing (exactly, when the scorer is deterministic; otherwise within the scorer's own noise) |
 | **Treatment** | The edit, read back from the model before and after scoring |
 | **Location shams** | The same edit at other places: is it *these* parts, or any parts? |
 | **Noise shams** | The same place changed by the same amount at random: is it the donor's *content*? |
 | **Module ran** | The edited module's forward pass was counted during scoring |
-| **Nothing else changed** | Every other weight has the checksum it had before |
+| **Nothing else changed** | Every weight tensor the edit did not declare has the checksum it had before |
 | **Restored** | After each arm the model is exactly what it was |
 | **Recompile** (optional) | The edited model survives save and reload |
-| **Folds** | The effect on disjoint sets of items, as replication |
+| **Folds** | The effect on disjoint sets of items, as a check that a few items do not carry it |
 
 A run is `valid` only if the required checks pass. A run that is not valid says which
-check failed.
+check failed. Two cases are invalid even though every arm ran cleanly:
+
+- **A treatment that changed nothing.** If the donor's part equals the target's (a layer the
+  fine-tune never touched, or `alpha=0`), the effect is exactly zero and proves nothing.
+- **Shams that changed nothing** are not controls. They are left out of the sham statistics
+  and counted in `checks.shams_that_changed_nothing`; a run whose shams all changed nothing
+  has `evidence.sham_control: false`.
 
 ## A head swap
 
@@ -91,12 +97,14 @@ Two facts travel with a resolved part as notes, and end up in the result file:
 | `SwapEdit(donor, refs)` | Copy parts from a donor of the same shape. `mapping=[(donor_part, target_part)]` moves a part to another place; `alpha` blends instead of replacing |
 | `ExchangeEdit([(a, b)])` | Exchange two parts inside one model |
 | `AblateEdit(refs)` | Set a part to zero (`roles=["o"]` zeroes only a head's output columns) |
-| `NoiseEdit(refs, relative=0.1)` | Add random noise of a chosen size |
+| `NoiseEdit(refs, relative=0.1)` | Add random noise of a chosen size (rescaled after rounding to the weights' precision, so it is the size asked for in bfloat16 too) |
+| `ScaleEdit([(refs, {"q": 0.5, "k": 2.0})])` | Multiply some slices of a part by a factor |
 | `IdentityEdit(refs)` | Write a part back into itself |
 
 Shapes and dtypes must match exactly; a mismatch raises `ShapeMismatch` before anything is
 written. Every edit has `apply`, `readback` and `revert`, and can be used without the
-runner.
+runner. `apply` is all or nothing: if it fails part-way, what was written is put back. The
+original weights are kept on the CPU. An edit belongs to the model it was applied to.
 
 ## Scoring
 
@@ -113,9 +121,15 @@ Items are never truncated. An item longer than `max_tokens` is an error.
 ## Replication
 
 The edits here are deterministic: no training, no sampling. Running the same edit twice
-gives the same numbers, so repeating a run is not replication. `folds=k` splits the items
-into `k` disjoint sets and reports the effect on each. The `evidence` block of the result
-counts those folds as its replications and says so.
+gives the same numbers, so the runner performs one run and reports `evidence.seeds: 1`.
+
+`folds=k` splits the items into `k` disjoint sets and reports the effect on each. That shows
+whether the effect holds across the items or is carried by a few of them. Folds are parts of
+one measurement: they are reported as `evidence.item_folds` and are **not** counted as seeds.
+
+Replicating a deterministic swap means measuring it again on something independent: a second
+set of items from another source, or a second pair of models. Run the experiment again on
+those and report both.
 
 ## Check a new model first
 
@@ -123,11 +137,21 @@ counts those folds as its replications and says so.
 python -m model_garage.surgery.selfcheck path/or/hub-id --recompile
 ```
 
-The self-check needs no data. It exchanges two whole heads of a layer, which only relabels
-them and must leave the outputs unchanged, then exchanges only their query rows, which
-must change the outputs. It does the same for sixteen pairs of MLP neurons, checks that
-every attention and MLP weight belongs to exactly one part, and confirms the weights are
-restored. The exit code is 0 only if everything passed.
+The self-check needs no data. For three layers of the model it checks that:
+
+- every attention and MLP weight belongs to exactly one part;
+- exchanging two whole heads, which only relabels them, leaves the outputs unchanged, and
+  exchanging only their query rows does not (the negative control);
+- where query heads share key/value heads, exchanging two whole groups leaves the outputs
+  unchanged;
+- a head's value and key rows are the ones it uses: zeroing its value rows gives the same
+  outputs as zeroing its output columns, and halving its queries while doubling its keys
+  changes nothing;
+- the same exchange holds for sixteen pairs of MLP neurons;
+- the weights are restored afterwards, and (with `--recompile`) the model survives save and
+  reload.
+
+The exit code is 0 only if everything passed.
 
 Three weight layouts are supported: GPT-2, Llama-style (Llama, Mistral, Gemma, Qwen) and
 Phi-3. A model with another layout is refused with a message that says what was found.

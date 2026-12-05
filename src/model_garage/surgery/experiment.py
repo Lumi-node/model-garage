@@ -9,9 +9,17 @@ For one treatment edit the runner scores, on the same items:
 ``shams``      control edits (see :mod:`model_garage.surgery.shams`).
 
 Around every arm it checks that the edit is in the model that was scored, that the
-edited module ran during scoring, that no other weight changed, and that the model is
-back to its original state afterwards. The result carries those checks, the paired
-statistics, and an ``evidence`` block that says plainly which arms the result has.
+edited module ran during scoring, that no other weight tensor changed, and that the
+model is back to its original state afterwards. The result carries those checks, the
+paired statistics, and an ``evidence`` block that says plainly which arms the result has.
+
+Two things make a run invalid even when every arm ran cleanly. A treatment that wrote
+the values that were already there is not a treatment. And a sham that changed nothing
+is not a control: it is left out of the sham statistics and counted separately.
+
+The runner performs one run. The edits it is built for are deterministic, so
+``evidence.seeds`` is 1. Item folds are reported as a consistency check and are not
+counted as seeds.
 """
 
 from __future__ import annotations
@@ -85,6 +93,11 @@ class ArmResult:
     def clean(self) -> bool:
         """The edit was in the scored model, its module ran, and nothing else changed."""
         return self.readback_ok and self.modules_ran and not self.undeclared_changes
+
+    @property
+    def noop(self) -> bool:
+        """The edit wrote the values that were already there."""
+        return bool(self.receipt and self.receipt["noop"])
 
     def describe(self) -> dict:
         out: dict = {
@@ -184,26 +197,30 @@ class ExperimentResult:
 
     def summary(self) -> str:
         pooled = self.stats["pooled"]
+        idle = self.checks["shams_that_changed_nothing"]
+        idle = f" ({idle} changed nothing and are not counted)" if idle else ""
         lines = [
             f"{self.name}: {self.operation} of {self.part}"
             + (f", {self.source} -> {self.target}" if self.source or self.target else ""),
             f"  valid: {self.valid}"
             + ("" if self.valid else f"  (failed: {', '.join(self.checks['failed'])})"),
-            f"  items: {self.evidence['n_items']}, replications: {self.evidence['seeds']}, "
-            f"shams: {len(self.shams)}",
+            f"  items: {self.evidence['n_items']}, item folds: {self.evidence['item_folds']}, "
+            f"shams: {len(self.shams)}{idle}",
             f"  baseline mean {pooled['baseline_mean']:.4f}, treatment mean "
             f"{pooled['treatment_mean']:.4f}",
             f"  effect {pooled['effect']:+.4f}  (95% CI {pooled['ci95'][0]:+.4f} to "
             f"{pooled['ci95'][1]:+.4f}, paired p = {pooled['p_permutation']:.4g})",
         ]
-        if self.shams:
+        if "sham_effects" in pooled:
             sham = pooled["sham_effects"]
             lines.append(
                 f"  sham effects: mean {sham['mean']:+.4f}, range {sham['min']:+.4f} to "
                 f"{sham['max']:+.4f}; treatment against shams p = {pooled['p_vs_shams']:.4g}"
             )
-        if self.treatment.receipt and self.treatment.receipt["noop"]:
-            lines.append("  note: the treatment wrote the values that were already there")
+        if self.treatment.noop:
+            lines.append(
+                "  the treatment wrote the values that were already there: nothing was tested"
+            )
         return "\n".join(lines)
 
 
@@ -380,13 +397,27 @@ class Experiment:
         Run every arm and return the result.
 
         ``folds`` splits the items into that many disjoint sets and reports the effect
-        on each. The edits here are deterministic, so a fold is the unit of
-        replication: the same edit measured on items it has not been measured on.
+        on each, as a check that the effect is not carried by a few items. Folds are
+        parts of one measurement and are not counted as seeds.
         """
         model = self.model
-        say = progress or (lambda _message: None)
         was_training = model.training
         model.eval()
+        try:
+            return self._run(
+                treatment,
+                list(shams),
+                folds,
+                fold_seed,
+                recompile,
+                n_resamples,
+                progress or (lambda _message: None),
+            )
+        finally:
+            model.train(was_training)
+
+    def _run(self, treatment, shams, folds, fold_seed, recompile, n_resamples, say):
+        model = self.model
         fold_index = self._folds(self.task.n_items, folds, fold_seed)
 
         pristine = state_checksums(model)
@@ -421,7 +452,6 @@ class Experiment:
             sham_arms.append(self._run_arm(f"sham_{i}", "sham", sham, pristine, probe_reference))
 
         self._assert_restored(pristine, set(pristine), after="last")
-        model.train(was_training)
 
         # Checks. "required" ones decide whether the result is valid at all.
         identity_unchanged = None
@@ -435,8 +465,11 @@ class Experiment:
         no_undeclared = None
         if self.verify_state == "full":
             no_undeclared = not any(a.undeclared_changes for a in [treated, *sham_arms])
+        # A sham that wrote the values already there is not a control.
+        real_shams = [a for a in sham_arms if not a.noop]
         required = {
             "identity_unchanged": identity_unchanged,
+            "treatment_changed_weights": not treated.noop,
             "treatment_readback": treated.readback_ok,
             "treatment_modules_ran": treated.modules_ran,
             "no_undeclared_changes": no_undeclared,
@@ -449,14 +482,14 @@ class Experiment:
         checks = {
             **required,
             "baseline_repeatable": noise_floor == 0.0,
-            "treatment_changed_weights": not treated.receipt["noop"],
             "treatment_changed_outputs": treated.probe_max_abs_diff > probe_noise,
+            "shams_that_changed_nothing": len(sham_arms) - len(real_shams),
             "state_restored": True,
             "failed": failed,
             "valid": not failed,
         }
 
-        sham_scores = [a.scores for a in sham_arms]
+        sham_scores = [a.scores for a in real_shams]
         fold_stats = []
         for index in fold_index:
             fold_stats.append(
@@ -477,14 +510,17 @@ class Experiment:
 
         evidence = {
             "n_items": self.task.n_items,
-            "seeds": folds,
+            "seeds": 1,
             "replication": (
-                f"{folds} disjoint item folds; the edit is deterministic, so a fold is the "
-                "unit of replication"
+                "one run of a deterministic edit; the item folds are a consistency check "
+                "and are not counted as seeds"
             ),
+            "item_folds": folds,
+            "fold_sign_consistent": statistics["fold_sign_consistent"],
+            "deterministic": noise_floor == 0.0,
             "baseline": True,
-            "sham_control": bool(sham_arms) and required["shams_readback"] is True,
-            "readback": treated.readback_ok and treated.modules_ran,
+            "sham_control": bool(real_shams) and required["shams_readback"] is True,
+            "readback": treated.readback_ok and treated.modules_ran and not treated.noop,
             "identity": identity_unchanged is True,
             "recompile": recompile_equal,
             "trained": False,

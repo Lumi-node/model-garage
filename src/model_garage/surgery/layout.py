@@ -16,6 +16,7 @@ experiment cannot run on a guess.
 
 from __future__ import annotations
 
+import weakref
 from dataclasses import dataclass
 
 import torch.nn as nn
@@ -138,8 +139,19 @@ def _config_heads(model: nn.Module) -> int:
     raise UnsupportedArchitecture("the model config does not state the number of attention heads")
 
 
+_CACHE: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
+
+
 def detect_layout(model: nn.Module) -> ModelLayout:
-    """Read a model's layout from its modules and tensor shapes."""
+    """Read a model's layout from its modules and tensor shapes (remembered per model)."""
+    cached = _CACHE.get(model)
+    if cached is None:
+        cached = _read_layout(model)
+        _CACHE[model] = cached
+    return cached
+
+
+def _read_layout(model: nn.Module) -> ModelLayout:
     layers_path, layers = _find_layers(model)
     layer0 = layers[0]
     n_heads = _config_heads(model)
@@ -203,6 +215,24 @@ def detect_layout(model: nn.Module) -> ModelLayout:
             f"the MLP of a {style}-style layer has children {found}, which the harness does "
             "not know"
         )
+
+    # The geometry was read from layer 0. Every other layer must have the same shapes,
+    # or a slice computed from it would land on the wrong weights.
+    def shapes(layer: nn.Module) -> dict[str, tuple[int, ...]]:
+        found = {}
+        for sub in (attn_name, "mlp"):
+            module = getattr(layer, sub, None)
+            if module is None:
+                continue
+            found.update({f"{sub}.{n}": tuple(p.shape) for n, p in module.named_parameters()})
+        return found
+
+    reference = shapes(layer0)
+    for index, layer in enumerate(layers):
+        if shapes(layer) != reference:
+            raise UnsupportedArchitecture(
+                f"layer {index} does not have the same attention and MLP shapes as layer 0"
+            )
 
     return ModelLayout(
         style=style,

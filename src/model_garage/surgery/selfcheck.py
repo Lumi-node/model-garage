@@ -11,6 +11,13 @@ The checks need no data and no tokenizer:
                      (or one shared key/value head), and every MLP weight to one neuron;
 ``head exchange``    exchanging two whole heads of a layer leaves the outputs unchanged,
                      and exchanging only their query rows does not (the negative control);
+                     done for two neighbours and for the first and last head;
+``key/value group``  where query heads share key/value heads: exchanging two whole groups
+                     (the key/value head with the query heads that read it) leaves the
+                     outputs unchanged, and exchanging only the keys and values does not;
+``key/value pairing`` zeroing a head's value rows gives the same outputs as zeroing its
+                     output columns, and halving its queries while doubling its keys
+                     changes nothing: the value and key rows are the ones the head uses;
 ``neuron exchange``  the same for sixteen pairs of MLP neurons;
 ``state restored``   after all of it the weights are exactly what they were;
 ``recompile``        (optional) the model survives save and reload bit for bit.
@@ -39,9 +46,9 @@ from model_garage.surgery.checks import (
     run_probe,
     state_checksums,
 )
-from model_garage.surgery.edits import ExchangeEdit
+from model_garage.surgery.edits import AblateEdit, ExchangeEdit, ScaleEdit
 from model_garage.surgery.layout import ModelLayout, detect_layout
-from model_garage.surgery.parts import PartRef, param_table, resolve
+from model_garage.surgery.parts import PartRef, param_table, resolve, shared_attention_params
 
 NEURON_PAIRS = 16
 
@@ -86,27 +93,56 @@ def _exchange(model: nn.Module, pairs, probe, reference, roles=None) -> float:
         edit.revert(model)
 
 
-def _head_pairs(layout: ModelLayout, layer: int) -> list[tuple[PartRef, PartRef]]:
+def _head_pairs(layout: ModelLayout, layer: int) -> list[list[tuple[PartRef, PartRef]]]:
+    """
+    Sets of head pairs to exchange. Heads that share a key/value head can only be
+    exchanged with each other. Two sets are used where possible, neighbours and the two
+    ends, because one symmetric pair cannot tell a reversed assignment from a right one.
+    """
     geo = layout.attention
-    # Heads that share a key/value head can only be exchanged with each other.
     last = (geo.heads_per_kv if geo.shares_kv else geo.n_heads) - 1
     if last < 1:
         return []
-    return [(PartRef.head(layer, 0), PartRef.head(layer, last))]
+    sets = [[(PartRef.head(layer, 0), PartRef.head(layer, 1))]]
+    if last > 1:
+        sets.append([(PartRef.head(layer, 0), PartRef.head(layer, last))])
+    return sets
 
 
-def _neuron_pairs(layout: ModelLayout, layer: int) -> list[tuple[PartRef, PartRef]]:
+def _group_pairs(layout: ModelLayout, layer: int) -> list[list[tuple[PartRef, PartRef]]]:
+    """
+    For grouped key/value heads: exchange two whole groups, each key/value head together
+    with the query heads that read it. This is the only exchange that exercises the key
+    and value rows, which a same-group head exchange never touches.
+    """
+    geo = layout.attention
+    if not geo.shares_kv or geo.n_kv_heads < 2:
+        return []
+    sets = []
+    for other in sorted({1, geo.n_kv_heads - 1}):
+        pairs = [(PartRef.kv_group(layer, 0), PartRef.kv_group(layer, other))]
+        pairs += [
+            (PartRef.head(layer, a), PartRef.head(layer, b))
+            for a, b in zip(geo.heads_in_group(0), geo.heads_in_group(other), strict=True)
+        ]
+        sets.append(pairs)
+    return sets
+
+
+def _neuron_pairs(layout: ModelLayout, layer: int) -> list[list[tuple[PartRef, PartRef]]]:
     # Several pairs, because one neuron of thousands can have almost no effect.
     width = layout.mlp_width
     return [
-        (PartRef.neuron(layer, i), PartRef.neuron(layer, width - 1 - i))
-        for i in range(min(NEURON_PAIRS, width // 2))
+        [
+            (PartRef.neuron(layer, i), PartRef.neuron(layer, width - 1 - i))
+            for i in range(min(NEURON_PAIRS, width // 2))
+        ]
     ]
 
 
 def exchange_check(model: nn.Module, layer: int, kind: str, probe, reference, rtol: float) -> dict:
     """
-    Exchange heads (or neurons) of a layer, whole and then partially.
+    Exchange heads, key/value groups or neurons of a layer, whole and then partially.
 
     The whole exchange must stay within tolerance. The partial one is the negative
     control: it must land outside the tolerance, which shows that a wrongly sliced
@@ -114,26 +150,97 @@ def exchange_check(model: nn.Module, layer: int, kind: str, probe, reference, rt
     """
     layout = detect_layout(model)
     if kind == "head":
-        pairs, partial = _head_pairs(layout, layer), ["q"]
+        sets, partial = _head_pairs(layout, layer), ["q"]
+    elif kind == "key/value group":
+        sets, partial = _group_pairs(layout, layer), ["k", "v"]
     else:
-        pairs, partial = _neuron_pairs(layout, layer), ["down"]
+        sets, partial = _neuron_pairs(layout, layer), ["down"]
     name = f"{kind} exchange"
-    if not pairs:
-        return {"check": name, "layer": layer, "passed": True, "skipped": "only one to exchange"}
+    if not sets:
+        return {"check": name, "layer": layer, "passed": True, "skipped": "nothing to exchange"}
     scale = max(reference.abs().max().item(), 1e-30)
-    whole = _exchange(model, pairs, probe, reference)
-    control = _exchange(model, pairs, probe, reference, roles=partial)
     tolerance = rtol * scale
+    whole = 0.0
+    controls = []
+    for pairs in sets:
+        whole = max(whole, _exchange(model, pairs, probe, reference))
+        # The control exchanges only the slices with the partial roles; pairs that have
+        # none of them (query heads in a key/value group exchange) are left out.
+        with_roles = [(a, b) for a, b in pairs if a.kind != "attention_head" or kind == "head"]
+        controls.append(_exchange(model, with_roles, probe, reference, roles=partial))
+    control = min(controls)  # every control must fire, so report the weakest
+    fired = control > tolerance
     return {
         "check": name,
         "layer": layer,
-        "pairs": [f"{a.label}<->{b.label}" for a, b in pairs],
+        "pairs": [[f"{a.label}<->{b.label}" for a, b in pairs] for pairs in sets],
         "whole_exchange_max_abs_diff": whole,
         "partial_exchange_max_abs_diff": control,
         "tolerance": tolerance,
         "invariant": whole <= tolerance,
-        "control_fired": control > tolerance,
-        "passed": whole <= tolerance and control > tolerance,
+        "control_fired": fired,
+        "passed": whole <= tolerance and fired,
+    }
+
+
+def _with(model: nn.Module, edit, probe) -> torch.Tensor:
+    edit.apply(model)
+    try:
+        return run_probe(model, probe)
+    finally:
+        edit.revert(model)
+
+
+def pairing_check(model: nn.Module, layer: int, probe, reference, rtol: float) -> dict:
+    """
+    Check that a head's value and key rows are the ones its output and query slices use.
+
+    Two equivalences that hold only if the slices are paired correctly:
+
+    - zeroing a key/value head's value rows silences exactly the heads that read it, so
+      it must give the same outputs as zeroing those heads' output columns;
+    - halving those heads' query rows and doubling the key rows leaves every attention
+      score unchanged, so the outputs must not move, while doubling the keys alone must
+      move them. This one is skipped where queries and keys are normalised after the
+      projection, because the normalisation removes any scaling.
+
+    An exchange cannot test this: exchanging two groups looks the same whether the key
+    and value rows are assigned to the right group or to each other's.
+    """
+    layout = detect_layout(model)
+    geo = layout.attention
+    scale = max(reference.abs().max().item(), 1e-30)
+    tolerance = rtol * scale
+    normalised = any(
+        ".q_norm." in name or ".k_norm." in name
+        for name in shared_attention_params(layout, param_table(model), layer)
+    )
+    value_gap = key_gap = 0.0
+    value_effect = key_control = float("inf")
+    for unit in sorted({0, geo.n_kv_heads - 1}):
+        head_refs = [PartRef.head(layer, h) for h in geo.heads_in_group(unit)]
+        kv_refs = [PartRef.kv_group(layer, unit)] if geo.shares_kv else head_refs
+        no_values = _with(model, AblateEdit(kv_refs, roles=["v"]), probe)
+        no_outputs = _with(model, AblateEdit(head_refs, roles=["o"]), probe)
+        value_gap = max(value_gap, max_abs_diff(no_values, no_outputs))
+        value_effect = min(value_effect, max_abs_diff(no_values, reference))
+        if not normalised:
+            balanced = ScaleEdit([(head_refs, {"q": 0.5}), (kv_refs, {"k": 2.0})])
+            key_gap = max(key_gap, max_abs_diff(_with(model, balanced, probe), reference))
+            keys_only = ScaleEdit([(kv_refs, {"k": 2.0})])
+            key_control = min(key_control, max_abs_diff(_with(model, keys_only, probe), reference))
+    values_ok = value_gap <= tolerance and value_effect > tolerance
+    keys_ok = normalised or (key_gap <= tolerance and key_control > tolerance)
+    return {
+        "check": "key/value pairing",
+        "layer": layer,
+        "tolerance": tolerance,
+        "value_vs_output_max_abs_diff": value_gap,
+        "value_ablation_effect": value_effect,
+        "keys_skipped": "queries and keys are normalised" if normalised else None,
+        "balanced_scaling_max_abs_diff": None if normalised else key_gap,
+        "keys_only_scaling_effect": None if normalised else key_control,
+        "passed": values_ok and keys_ok,
     }
 
 
@@ -159,6 +266,9 @@ def run_selfcheck(
     for layer in layers:
         checks.append(coverage_check(model, layer))
         checks.append(exchange_check(model, layer, "head", probe, reference, rtol))
+        if layout.attention.shares_kv and layout.attention.n_kv_heads > 1:
+            checks.append(exchange_check(model, layer, "key/value group", probe, reference, rtol))
+        checks.append(pairing_check(model, layer, probe, reference, rtol))
         checks.append(exchange_check(model, layer, "neuron", probe, reference, rtol))
     moved = changed_params(pristine, state_checksums(model))
     checks.append({"check": "state restored", "passed": not moved, "changed": moved[:8]})
@@ -203,6 +313,16 @@ def _format(report: dict) -> str:
                 f"  whole {check['whole_exchange_max_abs_diff']:.2e}, partial "
                 f"{check['partial_exchange_max_abs_diff']:.2e}, tolerance "
                 f"{check['tolerance']:.2e}"
+            )
+        elif "value_vs_output_max_abs_diff" in check:
+            detail = (
+                f"  values against outputs {check['value_vs_output_max_abs_diff']:.2e}"
+                + (
+                    "; keys skipped (normalised)"
+                    if check["keys_skipped"]
+                    else f", balanced scaling {check['balanced_scaling_max_abs_diff']:.2e}"
+                )
+                + f", tolerance {check['tolerance']:.2e}"
             )
         elif "skipped" in check:
             detail = f"  skipped: {check['skipped']}"

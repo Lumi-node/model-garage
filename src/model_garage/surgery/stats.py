@@ -59,7 +59,7 @@ def bootstrap_ci(
     """Percentile bootstrap confidence interval for the mean paired difference."""
     d = _as_vector(differences)
     n = d.numel()
-    if n == 0:
+    if n == 0 or n_resamples < 1:
         return (float("nan"), float("nan"))
     generator = torch.Generator().manual_seed(seed)
     means = []
@@ -92,7 +92,8 @@ def mcnemar_exact(baseline, treated) -> dict:
     if n == 0:
         return {"gained": 0, "lost": 0, "p": 1.0}
     k = min(gained, lost)
-    tail = sum(math.comb(n, i) for i in range(k + 1)) / 2.0**n
+    # Whole-number arithmetic: 2.0**n overflows a float from n = 1024.
+    tail = sum(math.comb(n, i) for i in range(k + 1)) / (1 << n)
     return {"gained": gained, "lost": lost, "p": min(1.0, 2.0 * tail)}
 
 

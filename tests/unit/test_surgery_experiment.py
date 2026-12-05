@@ -17,6 +17,7 @@ from model_garage.surgery import (
     ChoiceTask,
     Experiment,
     LogProbTask,
+    NoiseEdit,
     PartRef,
     SurgeryIntegrityError,
     SwapEdit,
@@ -51,8 +52,11 @@ def test_a_full_run_has_every_arm_and_leaves_the_model_untouched(kind, tmp_path)
     assert result.checks["treatment_changed_weights"] and result.checks["treatment_changed_outputs"]
     assert result.evidence == {
         "n_items": 12,
-        "seeds": 3,
+        "seeds": 1,  # one run of a deterministic edit; folds are not seeds
         "replication": result.evidence["replication"],
+        "item_folds": 3,
+        "fold_sign_consistent": result.stats["fold_sign_consistent"],
+        "deterministic": True,
         "baseline": True,
         "sham_control": True,
         "readback": True,
@@ -60,6 +64,8 @@ def test_a_full_run_has_every_arm_and_leaves_the_model_untouched(kind, tmp_path)
         "recompile": True,
         "trained": False,
     }
+    assert "not counted as seeds" in result.evidence["replication"]
+    assert result.checks["shams_that_changed_nothing"] == 0
     assert states_equal(target, original)
 
     # The identity arm scored exactly what the baseline scored.
@@ -80,7 +86,8 @@ def test_a_full_run_has_every_arm_and_leaves_the_model_untouched(kind, tmp_path)
     path = result.save(tmp_path / "out" / "result.json")
     saved = json.loads(path.read_text())
     assert saved["schema"] == "model-garage.surgery.result/1"
-    assert saved["valid"] is True and saved["evidence"]["seeds"] == 3
+    assert saved["valid"] is True
+    assert saved["evidence"]["seeds"] == 1 and saved["evidence"]["item_folds"] == 3
     assert len(saved["arms"]["treatment"]["scores"]) == 12
     assert saved["arms"]["treatment"]["readback_after_scoring"]["ok"] is True
     assert "valid: True" in result.summary()
@@ -94,18 +101,65 @@ def test_binary_tasks_get_mcnemar():
     assert result.valid
     assert set(result.stats["pooled"]["mcnemar"]) == {"gained", "lost", "p"}
     assert result.evidence["sham_control"] is False and result.evidence["seeds"] == 1
+    assert result.evidence["item_folds"] == 1
 
 
-def test_a_treatment_that_changes_nothing_is_valid_but_flagged():
+@pytest.mark.parametrize("alpha", [1.0, 0.0])
+def test_a_treatment_that_changes_nothing_is_not_a_valid_result(alpha):
+    # Donor identical to the target, or a blend of zero: every arm runs cleanly and the
+    # effect is exactly 0. Without this rule that would be a "valid" null with read-back.
     target = tiny("llama", 2)
-    twin = copy.deepcopy(target)
-    result = _experiment(target).run(SwapEdit(twin, [PartRef.attention(1)]))
-    assert result.valid
-    assert result.checks["treatment_changed_weights"] is False
-    assert result.checks["treatment_changed_outputs"] is False
+    donor = copy.deepcopy(target) if alpha == 1.0 else tiny("llama", 1)
+    refs = [PartRef.attention(1)]
+    result = _experiment(target).run(SwapEdit(donor, refs, alpha=alpha), folds=2)
+    assert not result.valid
+    assert result.checks["failed"] == ["treatment_changed_weights"]
+    assert result.evidence["readback"] is False
     assert result.stats["pooled"]["effect"] == 0.0
-    assert result.stats["pooled"]["p_permutation"] == 1.0
-    assert "already there" in result.summary()
+    assert "nothing was tested" in result.summary()
+
+
+def test_shams_that_change_nothing_are_not_counted_as_controls():
+    # The donor differs from the target in one layer only (like a fine-tune that left
+    # the other layers frozen), so the same swap at any other layer is a no-op.
+    target = tiny("llama", 2)
+    donor = copy.deepcopy(target)
+    refs = [PartRef.attention(1)]
+    NoiseEdit(refs, relative=0.3, seed=0).apply(donor)
+    treatment = SwapEdit(donor, refs)
+    idle = location_shams(donor, target, refs, n=5, seed=0)
+    assert len(idle) == 2
+
+    only_idle = _experiment(target).run(treatment, shams=idle)
+    assert only_idle.valid
+    assert only_idle.checks["shams_that_changed_nothing"] == 2
+    assert only_idle.evidence["sham_control"] is False
+    assert "sham_effects" not in only_idle.stats["pooled"]
+    assert "2 changed nothing and are not counted" in only_idle.summary()
+
+    mixed = _experiment(target).run(treatment, shams=idle + noise_shams(target, treatment, n=3))
+    assert mixed.checks["shams_that_changed_nothing"] == 2
+    assert mixed.evidence["sham_control"] is True
+    assert len(mixed.stats["pooled"]["sham_effect_values"]) == 3
+
+
+def test_folds_do_not_buy_seeds():
+    donor, target = tiny("llama", 1), tiny("llama", 2)
+    for folds in (1, 2, 4):
+        result = _experiment(target).run(SwapEdit(donor, [PartRef.mlp(0)]), folds=folds)
+        assert result.evidence["seeds"] == 1
+        assert result.evidence["item_folds"] == folds
+
+
+def test_the_model_keeps_its_training_mode_even_when_the_run_fails():
+    donor, target = tiny("llama", 1), tiny("llama", 2)
+    target.train()
+    crash = CallableTask("crash", 12, lambda model: 1 / 0)
+    with pytest.raises(ZeroDivisionError):
+        _experiment(target, crash).run(SwapEdit(donor, [PartRef.mlp(0)]))
+    assert target.training is True
+    _experiment(target).run(SwapEdit(donor, [PartRef.mlp(0)]))
+    assert target.training is True
 
 
 # -- mutation tests: break one thing, the result must say so --------------------------

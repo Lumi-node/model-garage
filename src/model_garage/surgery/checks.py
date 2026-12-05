@@ -20,7 +20,7 @@ import torch
 import torch.nn as nn
 
 _CHUNK = 1 << 22
-_RAMP = 8191
+_GOLDEN = 0.6180339887498949
 
 Checksum = tuple[float, float, float]
 
@@ -32,10 +32,12 @@ def checksum(tensor: torch.Tensor) -> Checksum:
     offset = 0
     for chunk in flat.split(_CHUNK):
         values = chunk.to(torch.float64)
-        ramp = torch.arange(
+        position = torch.arange(
             offset, offset + values.numel(), device=values.device, dtype=torch.float64
         )
-        ramp = ramp.remainder(_RAMP) + 1.0
+        # A weight in [0.5, 1.5) that never repeats with a fixed period, so two unequal
+        # elements cannot trade places without changing the sum.
+        ramp = (position * _GOLDEN).frac() + 0.5
         total += values.sum().item()
         squares += (values * values).sum().item()
         weighted += (values * ramp).sum().item()

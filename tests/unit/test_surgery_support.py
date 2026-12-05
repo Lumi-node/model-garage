@@ -13,8 +13,10 @@ from model_garage.surgery import (
     NoiseEdit,
     PartRef,
     SwapEdit,
+    UnsupportedArchitecture,
     changed_params,
     checksum,
+    detect_layout,
     location_shams,
     make_probe,
     noise_shams,
@@ -254,3 +256,61 @@ def test_noise_shams_change_the_same_place_by_the_same_amount():
     assert all(
         torch.equal(a, b) for a, b in zip(model.parameters(), reference.parameters(), strict=True)
     )
+
+
+# -- found by review ------------------------------------------------------------------
+
+
+def test_checksum_sees_two_elements_trading_places_at_any_distance():
+    t = torch.arange(20000, dtype=torch.float32)
+    for distance in (1, 8191, 16382, 4096):
+        swapped = t.clone()
+        swapped[5], swapped[5 + distance] = t[5 + distance], t[5]
+        assert checksum(t) != checksum(swapped), distance
+
+
+def test_mcnemar_does_not_overflow_on_large_tasks():
+    base = [0.0] * 1500
+    all_gained = stats.mcnemar_exact(base, [1.0] * 1500)
+    assert all_gained["gained"] == 1500 and 0.0 <= all_gained["p"] < 1e-300
+    half = [1.0] * 750 + [0.0] * 750
+    even = stats.mcnemar_exact(half, half[::-1])
+    assert (even["gained"], even["lost"]) == (750, 750) and even["p"] == 1.0
+    lopsided = stats.mcnemar_exact([0.0] * 1100 + [1.0] * 100, [1.0] * 1100 + [0.0] * 100)
+    assert (lopsided["gained"], lopsided["lost"]) == (1100, 100) and lopsided["p"] < 1e-100
+
+
+def test_bootstrap_with_no_resamples_gives_no_interval():
+    assert all(math.isnan(x) for x in stats.bootstrap_ci([1.0, 2.0], n_resamples=0))
+
+
+def test_a_sham_never_shares_a_key_value_head_with_the_treatment():
+    model = tiny("llama-gqa", 1)  # heads 0,1 read key/value head 0; heads 2,3 read head 1
+    refs = [PartRef.head(1, 0, with_shared_kv=True)]
+    for seed in range(60):
+        drawn = random_refs_like(model, refs, seed=seed)
+        assert (drawn[0].layer, drawn[0].index) not in {(1, 0), (1, 1)}, seed
+        assert drawn[0].with_shared_kv
+    # Without the shared key/value head, the neighbour is a fair place for a sham.
+    plain = {
+        (r.layer, r.index)
+        for seed in range(200)
+        for r in random_refs_like(model, [PartRef.head(1, 0)], seed=seed)
+    }
+    assert (1, 1) in plain and (1, 0) not in plain
+
+
+def test_a_model_whose_layers_differ_in_shape_is_refused():
+    model = tiny("llama", 1)
+    mlp = model.model.layers[2].mlp
+    mlp.gate_proj = torch.nn.Linear(32, 64, bias=False, dtype=torch.float64)
+    mlp.up_proj = torch.nn.Linear(32, 64, bias=False, dtype=torch.float64)
+    mlp.down_proj = torch.nn.Linear(64, 32, bias=False, dtype=torch.float64)
+    with pytest.raises(UnsupportedArchitecture, match="layer 2"):
+        detect_layout(model)
+
+
+def test_layout_is_read_once_per_model():
+    model = tiny("gpt2", 1)
+    assert detect_layout(model) is detect_layout(model)
+    assert detect_layout(tiny("gpt2", 2)) is not detect_layout(model)

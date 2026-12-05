@@ -11,10 +11,16 @@ Every edit has the same four steps, and the experiment runner calls all of them:
 A result whose treatment was never applied is the failure this package exists to stop,
 so ``readback`` does not trust ``apply``: it resolves the parameters from the model
 again, and a swap compares them against the donor model directly.
+
+``apply`` is all or nothing: if it fails part-way (out of memory, an interrupt), the
+slices already written are put back before the error is raised. The original weights
+are kept on the CPU, so backing up a large part does not need a second copy on the GPU.
+An edit belongs to the model it was applied to and refuses to be reverted on another.
 """
 
 from __future__ import annotations
 
+import weakref
 from abc import ABC, abstractmethod
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
@@ -33,6 +39,8 @@ from model_garage.surgery.parts import (
 )
 
 _CHUNK = 1 << 22
+_NOISE_RESCALES = 12
+_NOISE_TOLERANCE = 0.02
 
 
 class EditError(RuntimeError):
@@ -155,6 +163,11 @@ def _check_same(target: torch.Tensor, new: torch.Tensor, label: str) -> None:
         )
 
 
+def _shares_memory(a: torch.Tensor, b: torch.Tensor) -> bool:
+    """True when two tensors are views of the same storage (a donor that aliases the target)."""
+    return a.untyped_storage().data_ptr() == b.untyped_storage().data_ptr()
+
+
 def _filter_roles(part: Part, roles: Iterable[str] | None) -> list[ParamSlice]:
     if roles is None:
         return list(part.slices)
@@ -170,6 +183,8 @@ class WeightEdit(Edit):
         self._written: list[tuple[ParamSlice, Checksum]] = []
         self._touched: set[str] = set()
         self._modules: list[str] = []
+        self._owner: weakref.ref | None = None
+        self._extra_notes: list[str] = []
 
     @abstractmethod
     def _plan(
@@ -181,28 +196,38 @@ class WeightEdit(Edit):
         if self._backup is not None:
             raise EditError(f"this {self.kind} edit is already applied; revert it first")
         table = param_table(model)
+        self._extra_notes = []
         parts, plan = self._plan(model, table)
+        # Check everything before the first write, so a mismatch cannot leave a half-edit.
+        for target_slice, new in plan:
+            _check_same(target_slice.view(table), new, target_slice.label)
         backup: list[tuple[ParamSlice, torch.Tensor]] = []
         written: list[tuple[ParamSlice, Checksum]] = []
         changed = numel = 0
         sq_delta = sq_old = 0.0
-        with torch.no_grad():
-            for target_slice, new in plan:
-                view = target_slice.view(table)
-                _check_same(view, new, target_slice.label)
-                new = new.to(view.device)
-                old = view.detach().clone()
-                c, d, o = _delta_stats(old, new)
-                changed, sq_delta, sq_old = changed + c, sq_delta + d, sq_old + o
-                numel += old.numel()
-                view.copy_(new)
-                backup.append((target_slice, old))
-                written.append((target_slice, checksum(new)))
+        try:
+            with torch.no_grad():
+                for target_slice, new in plan:
+                    view = target_slice.view(table)
+                    new = new.to(view.device)
+                    c, d, o = _delta_stats(view.detach(), new)
+                    changed, sq_delta, sq_old = changed + c, sq_delta + d, sq_old + o
+                    numel += view.numel()
+                    # The backup is recorded before the write, so a failed write is undone too.
+                    backup.append((target_slice, view.detach().to("cpu", copy=True)))
+                    view.copy_(new)
+                    written.append((target_slice, checksum(new)))
+        except BaseException:
+            with torch.no_grad():
+                for target_slice, old in reversed(backup):
+                    target_slice.view(table).copy_(old)
+            raise
         self._backup = backup
         self._written = written
+        self._owner = weakref.ref(model)
         self._touched = {s.name for s, _ in plan}
         self._modules = sorted({p.module_path for p in parts})
-        notes = sorted({note for p in parts for note in p.notes})
+        notes = sorted({note for p in parts for note in p.notes} | set(self._extra_notes))
         return Receipt(
             kind=self.kind,
             parts=[p.ref.label for p in parts],
@@ -215,9 +240,14 @@ class WeightEdit(Edit):
             notes=notes,
         )
 
+    def _applied_to(self, model: nn.Module) -> bool:
+        return self._owner is not None and self._owner() is model
+
     def readback(self, model: nn.Module) -> ReadBack:
         if self._backup is None:
             return ReadBack(False, 0, ["the edit is not applied"], "checksum")
+        if not self._applied_to(model):
+            return ReadBack(False, 0, ["the edit was applied to a different model"], "checksum")
         table = param_table(model)
         mismatches = [
             target_slice.label
@@ -229,12 +259,17 @@ class WeightEdit(Edit):
     def revert(self, model: nn.Module) -> None:
         if self._backup is None:
             raise EditError(f"this {self.kind} edit is not applied")
+        if not self._applied_to(model):
+            raise EditError(
+                f"this {self.kind} edit was applied to a different model; revert it on that one"
+            )
         table = param_table(model)
         with torch.no_grad():
             for target_slice, old in reversed(self._backup):
                 target_slice.view(table).copy_(old)
         self._backup = None
         self._written = []
+        self._owner = None
 
     @property
     def applied(self) -> bool:
@@ -277,6 +312,7 @@ class SwapEdit(WeightEdit):
             raise ValueError("a swap needs at least one part")
         self.alpha = float(alpha)
         self.donor_name = donor_name
+        self._aliased = False
 
     def target_refs(self) -> list[PartRef]:
         return [t for _, t in self.mapping]
@@ -301,13 +337,17 @@ class SwapEdit(WeightEdit):
     def _plan(self, model, table):
         parts, pairs, donor_table = self._pairs(model, table)
         plan = []
+        self._aliased = False
         for donor_slice, target_slice in pairs:
             source = donor_slice.view(donor_table).detach()
             target = target_slice.view(table)
             _check_same(target, source, f"{donor_slice.label} -> {target_slice.label}")
+            # A donor that shares memory with the target (the model itself, or a shallow
+            # copy of it) must be read before anything is written.
+            aliased = _shares_memory(source, target)
+            self._aliased = self._aliased or aliased
             if self.alpha == 1.0:
-                # Reading from another model needs no copy; reading from itself does.
-                new = source.clone() if self.donor is model else source
+                new = source.clone() if aliased else source
             else:
                 blended = (1.0 - self.alpha) * target.detach().to(torch.float64)
                 blended = blended + self.alpha * source.to(target.device, torch.float64)
@@ -328,7 +368,9 @@ class SwapEdit(WeightEdit):
         return norms
 
     def readback(self, model: nn.Module) -> ReadBack:
-        if self.alpha != 1.0 or self.donor is model or self._backup is None:
+        if self.alpha != 1.0 or self._aliased or self._backup is None:
+            return super().readback(model)
+        if not self._applied_to(model):
             return super().readback(model)
         # Independent of what apply() stored: compare the target with the donor now.
         table = param_table(model)
@@ -455,6 +497,46 @@ class AblateEdit(WeightEdit):
         return out
 
 
+class ScaleEdit(WeightEdit):
+    """
+    Multiply some slices of some parts by a factor.
+
+    ``groups`` is a list of ``(parts, {role: factor})``. The self-check uses it to test
+    that a head's key rows are the ones its query rows are matched with: halving the
+    queries and doubling the keys must leave the model's function unchanged.
+    """
+
+    kind = "scale"
+
+    def __init__(self, groups: Sequence[tuple[Sequence[PartRef], dict[str, float]]]) -> None:
+        super().__init__()
+        self.groups = [(list(refs), dict(factors)) for refs, factors in groups]
+        if not self.groups or not all(refs and factors for refs, factors in self.groups):
+            raise ValueError("a scale edit needs parts and at least one role to scale")
+
+    def target_refs(self) -> list[PartRef]:
+        return [ref for refs, _ in self.groups for ref in refs]
+
+    def _plan(self, model, table):
+        all_parts, plan = [], []
+        for refs, factors in self.groups:
+            parts = resolve_all(model, refs)
+            all_parts.extend(parts)
+            for part in parts:
+                for target_slice in part.slices:
+                    if target_slice.role in factors:
+                        values = target_slice.view(table).detach()
+                        plan.append((target_slice, values * factors[target_slice.role]))
+        if not plan:
+            raise ValueError("no weight slice matches the requested roles")
+        return all_parts, plan
+
+    def describe(self) -> dict:
+        out = super().describe()
+        out["factors"] = [factors for _, factors in self.groups]
+        return out
+
+
 class NoiseEdit(WeightEdit):
     """
     Add random noise of a chosen size to a part.
@@ -484,6 +566,7 @@ class NoiseEdit(WeightEdit):
         self.norms = None if norms is None else [float(n) for n in norms]
         self.relative = relative
         self.seed = int(seed)
+        self.size_ratio = 1.0
 
     def target_refs(self) -> list[PartRef]:
         return list(self.refs)
@@ -497,18 +580,39 @@ class NoiseEdit(WeightEdit):
             )
         generator = torch.Generator().manual_seed(self.seed)
         plan = []
+        sq_wanted = sq_got = 0.0
         for i, target_slice in enumerate(slices):
             old = target_slice.view(table).detach()
             noise = torch.randn(old.shape, generator=generator, dtype=torch.float64)
             old64 = old.to("cpu", torch.float64)
             size = self.norms[i] if self.norms is not None else self.relative * old64.norm().item()
             scale = size / max(noise.norm().item(), 1e-30)
-            plan.append((target_slice, (old64 + scale * noise).to(old.dtype)))
+            # Rounding to the weights' precision changes the size of small noise (in
+            # bfloat16 most of it can round away), so rescale until what will be
+            # written is the size that was asked for.
+            new = (old64 + scale * noise).to(old.dtype)
+            got = (new.to(torch.float64) - old64).norm().item()
+            for _ in range(_NOISE_RESCALES):
+                if size == 0.0 or abs(got / size - 1.0) <= _NOISE_TOLERANCE:
+                    break
+                scale *= 2.0 if got == 0.0 else size / got
+                new = (old64 + scale * noise).to(old.dtype)
+                got = (new.to(torch.float64) - old64).norm().item()
+            sq_wanted += size * size
+            sq_got += got * got
+            plan.append((target_slice, new))
+        self.size_ratio = (sq_got / sq_wanted) ** 0.5 if sq_wanted > 0 else 1.0
+        if abs(self.size_ratio - 1.0) > _NOISE_TOLERANCE:
+            self._extra_notes.append(
+                f"the noise written is {self.size_ratio:.0%} of the size asked for, because of "
+                "the weights' precision"
+            )
         return parts, plan
 
     def describe(self) -> dict:
         out = super().describe()
         out["seed"] = self.seed
+        out["size_ratio"] = self.size_ratio
         if self.relative is not None:
             out["relative"] = self.relative
         return out

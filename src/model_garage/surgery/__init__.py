@@ -2,8 +2,10 @@
 Surgery harness: edit a part of a model and measure it with every arm it needs.
 
 A surgery experiment is only worth reading when it has a baseline, a sham control, an
-identity check, a read-back that the edit was really applied, and a replication. This
-package runs all of them the same way for every part and every operation::
+identity check and a read-back that the edit was really applied. This package runs all
+of them the same way for every part and every operation. One call is one run:
+replicating it on independent items or on another pair of models is for the
+experimenter to add::
 
     from model_garage.surgery import Experiment, LogProbTask, PartRef, SwapEdit, location_shams
 
@@ -41,6 +43,7 @@ from model_garage.surgery.edits import (
     NoiseEdit,
     ReadBack,
     Receipt,
+    ScaleEdit,
     ShapeMismatch,
     SwapEdit,
     WeightEdit,
@@ -96,6 +99,7 @@ __all__ = [
     "Probe",
     "ReadBack",
     "Receipt",
+    "ScaleEdit",
     "ShapeMismatch",
     "SurgeryIntegrityError",
     "SwapEdit",

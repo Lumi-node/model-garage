@@ -65,6 +65,12 @@ def random_refs_like(
     layout = detect_layout(model)
     rng = random.Random(seed)
     taken = {(r.layer, r.index) for r in refs} | {(r.layer, r.index) for r in exclude}
+    geo = layout.attention
+    if kind == "attention_head" and with_kv and geo.shares_kv:
+        # A head taken with its shared key/value head rewrites that key/value head, so
+        # no sham may sit in the same group: it would rewrite the same rows.
+        for r in list(refs) + list(exclude):
+            taken |= {(r.layer, h) for h in geo.heads_in_group(geo.kv_group(r.index))}
 
     def make(layer: int, index: int | None) -> PartRef:
         return PartRef(kind, layer, index, with_kv)
