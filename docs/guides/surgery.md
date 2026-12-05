@@ -118,6 +118,12 @@ so the same model always gets the same score and there is no generation length t
 
 Items are never truncated. An item longer than `max_tokens` is an error.
 
+A prompt or a target can also be given as a list of token ids, which is used as it is. That
+is how to score what another model wrote, token for token: record the donor's own greedy
+continuation once, then score every edited model by the probability it gives to those
+tokens. The untouched target is then 0% of the way to the donor and the fully swapped model
+is 100%, whether or not the donor is better at any benchmark.
+
 ## Replication
 
 The edits here are deterministic: no training, no sampling. Running the same edit twice
@@ -157,6 +163,9 @@ with experiment.open(checkpoint_dir="results/arms") as session:
         for i in range(n_layers)
     }
 ```
+
+`result.save(path, scores="compact")` leaves the per-item scores of the sham and identity
+arms out of a result file; in a session they are kept once, in the arm files.
 
 With `checkpoint_dir` each finished arm is written to disk at once. A later session picks
 those arms up instead of scoring them again, but only if the baseline scores, the model's
