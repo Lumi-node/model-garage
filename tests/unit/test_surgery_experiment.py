@@ -480,3 +480,20 @@ def test_recompile_on_another_device_compares_weights_only(tmp_path):
     assert weights_only["equal"] and weights_only["state_equal"]
     assert weights_only["outputs_compared"] is False
     assert weights_only["logits_max_abs_diff"] is None
+
+
+def test_a_compact_result_keeps_what_the_statistics_need(tmp_path):
+    donor, target = tiny("llama", 1), tiny("llama", 2)
+    treatment = SwapEdit(donor, [PartRef.attention(1)])
+    result = _experiment(target).run(treatment, shams=noise_shams(target, treatment, n=2))
+    full = json.loads(result.save(tmp_path / "full.json").read_text())
+    compact = json.loads(result.save(tmp_path / "compact.json", scores="compact").read_text())
+    assert full["scores_kept"] == "all" and compact["scores_kept"] == "compact"
+    assert len(compact["arms"]["baseline"]["scores"]) == 12
+    assert len(compact["arms"]["treatment"]["scores"]) == 12
+    assert "scores" not in compact["arms"]["identity"]
+    assert all("scores" not in s and "mean" in s for s in compact["arms"]["shams"])
+    assert all("scores" in s for s in full["arms"]["shams"])
+    assert compact["stats"] == full["stats"] and compact["evidence"] == full["evidence"]
+    with pytest.raises(ValueError):
+        result.to_dict(scores="some")

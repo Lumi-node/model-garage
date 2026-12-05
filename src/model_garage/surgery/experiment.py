@@ -192,7 +192,23 @@ class ExperimentResult:
     def valid(self) -> bool:
         return bool(self.checks["valid"])
 
-    def to_dict(self) -> dict:
+    def to_dict(self, *, scores: str = "all") -> dict:
+        """
+        The result as plain data. ``scores="compact"`` leaves out the per-item scores of
+        the sham and identity arms (their means and checks stay): in a session those
+        arms are shared by many results and are kept once, in the session's arm files.
+        """
+        if scores not in ("all", "compact"):
+            raise ValueError("scores must be 'all' or 'compact'")
+
+        def side(arm: ArmResult | None) -> dict | None:
+            if arm is None:
+                return None
+            data = arm.describe()
+            if scores == "compact":
+                data.pop("scores")
+            return data
+
         return _clean_json(
             {
                 "schema": SCHEMA,
@@ -213,17 +229,19 @@ class ExperimentResult:
                 "env": self.env,
                 "arms": {
                     "baseline": self.baseline.describe(),
-                    "identity": self.identity.describe() if self.identity else None,
+                    "identity": side(self.identity),
                     "treatment": self.treatment.describe(),
-                    "shams": [s.describe() for s in self.shams],
+                    "shams": [side(s) for s in self.shams],
                 },
+                "scores_kept": scores,
             }
         )
 
-    def save(self, path: str | Path) -> Path:
+    def save(self, path: str | Path, *, scores: str = "all") -> Path:
         path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(self.to_dict(), indent=2, allow_nan=False) + "\n")
+        data = self.to_dict(scores=scores)
+        path.write_text(json.dumps(data, indent=2, allow_nan=False) + "\n")
         return path
 
     def summary(self) -> str:
