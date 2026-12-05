@@ -153,6 +153,9 @@ The self-check needs no data. For three layers of the model it checks that:
 
 The exit code is 0 only if everything passed.
 
+It has been run in float32 and passes on `gpt2`, `distilgpt2`, `gemma-3-270m`,
+`gemma-3-270m-it`, `functiongemma-270m-it`, `Phi-3.5-mini-instruct` and `MediPhi`.
+
 Three weight layouts are supported: GPT-2, Llama-style (Llama, Mistral, Gemma, Qwen) and
 Phi-3. A model with another layout is refused with a message that says what was found.
 
