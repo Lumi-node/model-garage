@@ -1,0 +1,172 @@
+"""
+Checks that an edit is real: checksums of the weights, a probe of the outputs, and a
+save-and-reload ("recompile") comparison.
+
+The checksum is not cryptographic. It is three float64 sums per tensor (plain, squared,
+and weighted by position), computed on the tensor's own device. It is there to catch a
+weight that changed when it should not have, or did not change when it should have.
+Exact comparisons (``torch.equal``) are used wherever two tensors are both at hand.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import tempfile
+from collections.abc import Callable
+from dataclasses import dataclass
+
+import torch
+import torch.nn as nn
+
+_CHUNK = 1 << 22
+_RAMP = 8191
+
+Checksum = tuple[float, float, float]
+
+
+def checksum(tensor: torch.Tensor) -> Checksum:
+    """Three float64 sums of a tensor: plain, squared, and weighted by position."""
+    flat = tensor.detach().reshape(-1)
+    total = squares = weighted = 0.0
+    offset = 0
+    for chunk in flat.split(_CHUNK):
+        values = chunk.to(torch.float64)
+        ramp = torch.arange(
+            offset, offset + values.numel(), device=values.device, dtype=torch.float64
+        )
+        ramp = ramp.remainder(_RAMP) + 1.0
+        total += values.sum().item()
+        squares += (values * values).sum().item()
+        weighted += (values * ramp).sum().item()
+        offset += values.numel()
+    return (total, squares, weighted)
+
+
+def state_checksums(model: nn.Module) -> dict[str, Checksum]:
+    """A checksum for every parameter of the model, by canonical name."""
+    return {name: checksum(param) for name, param in model.named_parameters()}
+
+
+def changed_params(before: dict[str, Checksum], after: dict[str, Checksum]) -> list[str]:
+    """Names whose checksum differs between two states (or that exist in only one)."""
+    names = set(before) | set(after)
+    return sorted(n for n in names if before.get(n) != after.get(n))
+
+
+def state_id(checksums: dict[str, Checksum]) -> str:
+    """A short identifier of a whole model state, for result files."""
+    payload = json.dumps(sorted((k, list(v)) for k, v in checksums.items()))
+    return hashlib.sha256(payload.encode()).hexdigest()[:16]
+
+
+def model_device(model: nn.Module) -> torch.device:
+    return next(model.parameters()).device
+
+
+def model_dtype(model: nn.Module) -> torch.dtype:
+    return next(model.parameters()).dtype
+
+
+@dataclass(frozen=True)
+class Probe:
+    """A fixed batch of token ids used to compare a model's outputs before and after."""
+
+    input_ids: torch.Tensor
+    attention_mask: torch.Tensor
+
+
+def make_probe(model: nn.Module, *, batch: int = 2, length: int = 12, seed: int = 0) -> Probe:
+    """A reproducible batch of random token ids from the model's own vocabulary."""
+    vocab = model.get_input_embeddings().num_embeddings
+    generator = torch.Generator().manual_seed(seed)
+    input_ids = torch.randint(0, vocab, (batch, length), generator=generator)
+    return Probe(input_ids, torch.ones_like(input_ids))
+
+
+def run_probe(model: nn.Module, probe: Probe) -> torch.Tensor:
+    """The model's logits on the probe, as float64 on the CPU."""
+    device = model_device(model)
+    was_training = model.training
+    model.eval()
+    try:
+        with torch.no_grad():
+            out = model(
+                input_ids=probe.input_ids.to(device),
+                attention_mask=probe.attention_mask.to(device),
+            )
+    finally:
+        model.train(was_training)
+    return out.logits.detach().to(torch.float64).cpu()
+
+
+def max_abs_diff(a: torch.Tensor, b: torch.Tensor) -> float:
+    return (a - b).abs().max().item()
+
+
+def default_rtol(dtype: torch.dtype) -> float:
+    """Relative tolerance for "the same function" at a given weight precision."""
+    if dtype == torch.float64:
+        return 1e-9
+    if dtype == torch.float32:
+        return 1e-4
+    return 5e-2  # half and bfloat16: cast the model to float32 for a strict check
+
+
+def _load_kwargs(dtype: torch.dtype) -> dict:
+    import transformers
+
+    major = int(transformers.__version__.split(".")[0])
+    return {"dtype": dtype} if major >= 5 else {"torch_dtype": dtype}
+
+
+def recompile_check(
+    model: nn.Module,
+    probe: Probe | None = None,
+    *,
+    directory: str | None = None,
+    loader: Callable[[str], nn.Module] | None = None,
+    rtol: float = 1e-6,
+) -> dict:
+    """
+    Save the model, load it again, and compare weights and outputs with the one in memory.
+
+    An edited model that does not survive this cannot be shipped as a model: the edit
+    lived only in this process. ``loader`` replaces the default
+    ``type(model).from_pretrained`` (tests use it to load a tampered copy).
+    """
+    probe = probe or make_probe(model)
+    reference = run_probe(model, probe)
+    dtype = model_dtype(model)
+    device = model_device(model)
+
+    def _compare(path: str) -> dict:
+        model.save_pretrained(path, safe_serialization=True)
+        if loader is not None:
+            reloaded = loader(path)
+        else:
+            reloaded = type(model).from_pretrained(path, **_load_kwargs(dtype))
+        reloaded = reloaded.to(device)
+        ours = dict(model.named_parameters())
+        theirs = dict(reloaded.named_parameters())
+        mismatched = sorted(set(ours) ^ set(theirs))
+        for name in sorted(set(ours) & set(theirs)):
+            a, b = ours[name], theirs[name]
+            if a.shape != b.shape or a.dtype != b.dtype or not torch.equal(a, b):
+                mismatched.append(name)
+        diff = max_abs_diff(reference, run_probe(reloaded, probe))
+        del reloaded
+        scale = max(reference.abs().max().item(), 1e-30)
+        state_equal = not mismatched
+        return {
+            "state_equal": state_equal,
+            "n_params": len(ours),
+            "mismatched": mismatched[:20],
+            "logits_max_abs_diff": diff,
+            "equal": state_equal and diff <= rtol * scale,
+        }
+
+    if directory is not None:
+        return _compare(directory)
+    with tempfile.TemporaryDirectory(prefix="garage-recompile-") as tmp:
+        return _compare(tmp)
