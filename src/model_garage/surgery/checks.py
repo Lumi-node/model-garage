@@ -128,6 +128,8 @@ def recompile_check(
     *,
     directory: str | None = None,
     loader: Callable[[str], nn.Module] | None = None,
+    reload_device: str | torch.device | None = None,
+    compare_outputs: bool | None = None,
     rtol: float = 1e-6,
 ) -> dict:
     """
@@ -136,11 +138,18 @@ def recompile_check(
     An edited model that does not survive this cannot be shipped as a model: the edit
     lived only in this process. ``loader`` replaces the default
     ``type(model).from_pretrained`` (tests use it to load a tampered copy).
+
+    ``reload_device`` puts the reloaded copy on another device, for a model that does
+    not fit twice on one. The weights are then still compared exactly, but the outputs
+    are not compared, because two devices do not round alike; the report says so.
+    ``compare_outputs`` overrides that choice.
     """
     probe = probe or make_probe(model)
     reference = run_probe(model, probe)
     dtype = model_dtype(model)
     device = model_device(model)
+    other = torch.device(reload_device) if reload_device is not None else device
+    same_device = (other == device) if compare_outputs is None else bool(compare_outputs)
 
     def _compare(path: str) -> dict:
         model.save_pretrained(path, safe_serialization=True)
@@ -148,15 +157,15 @@ def recompile_check(
             reloaded = loader(path)
         else:
             reloaded = type(model).from_pretrained(path, **_load_kwargs(dtype))
-        reloaded = reloaded.to(device)
+        reloaded = reloaded.to(other)
         ours = dict(model.named_parameters())
         theirs = dict(reloaded.named_parameters())
         mismatched = sorted(set(ours) ^ set(theirs))
         for name in sorted(set(ours) & set(theirs)):
             a, b = ours[name], theirs[name]
-            if a.shape != b.shape or a.dtype != b.dtype or not torch.equal(a, b):
+            if a.shape != b.shape or a.dtype != b.dtype or not torch.equal(a, b.to(a.device)):
                 mismatched.append(name)
-        diff = max_abs_diff(reference, run_probe(reloaded, probe))
+        diff = max_abs_diff(reference, run_probe(reloaded, probe)) if same_device else None
         del reloaded
         scale = max(reference.abs().max().item(), 1e-30)
         state_equal = not mismatched
@@ -165,7 +174,8 @@ def recompile_check(
             "n_params": len(ours),
             "mismatched": mismatched[:20],
             "logits_max_abs_diff": diff,
-            "equal": state_equal and diff <= rtol * scale,
+            "outputs_compared": same_device,
+            "equal": state_equal and (diff is None or diff <= rtol * scale),
         }
 
     if directory is not None:

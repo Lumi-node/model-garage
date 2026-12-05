@@ -7,6 +7,10 @@ Part-level edits with baseline, sham, identity, read-back and recompile arms. Se
 
 ::: model_garage.surgery.experiment.Experiment
 
+## Session
+
+::: model_garage.surgery.experiment.Session
+
 ## ExperimentResult
 
 ::: model_garage.surgery.experiment.ExperimentResult

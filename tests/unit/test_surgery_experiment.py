@@ -56,6 +56,9 @@ def test_a_full_run_has_every_arm_and_leaves_the_model_untouched(kind, tmp_path)
         "replication": result.evidence["replication"],
         "item_folds": 3,
         "fold_sign_consistent": result.stats["fold_sign_consistent"],
+        "independent_measurements": 1,
+        "measurement_labels": None,
+        "measurements_agree": None,
         "deterministic": True,
         "baseline": True,
         "sham_control": True,
@@ -326,3 +329,154 @@ def test_folds_are_disjoint_and_cover_every_item():
     assert joined.tolist() == list(range(25))
     assert [len(f) for f in folds] == [7, 6, 6, 6]
     assert not torch.equal(folds[0], Experiment._folds(25, 4, seed=1)[0])
+
+
+# -- sessions: many edits against one baseline -----------------------------------------
+
+
+def _counting_task(n=12, groups=None):
+    """A log-prob task that counts how many times it scored a model."""
+    inner = LogProbTask(ToyTokenizer(), items(n), batch_size=4, groups=groups)
+    calls = {"n": 0}
+    real = inner.score
+
+    def score(model):
+        calls["n"] += 1
+        return real(model)
+
+    inner.score = score
+    return inner, calls
+
+
+def test_a_session_scores_each_arm_once_and_shares_the_baseline():
+    donor, target = tiny("llama", 1), tiny("llama", 2)
+    original = copy.deepcopy(target)
+    task, calls = _counting_task()
+    layers = [PartRef.attention(i) for i in range(3)]
+    with _experiment(target, task).open() as session:
+        session.identity(layers)
+        for i, ref in enumerate(layers):
+            session.arm(f"L{i}", SwapEdit(donor, [ref]))
+        assert session.arm("L1", SwapEdit(donor, [layers[1]])) is session.arms["L1"]
+        # Each layer is the treatment of one result and a sham of the other two.
+        results = {
+            f"L{i}": session.result(
+                f"L{i}", shams=[f"L{j}" for j in range(3) if j != i], name=f"swap-L{i}"
+            )
+            for i in range(3)
+        }
+    assert calls["n"] == 2 + 1 + 3  # baseline twice, identity, three arms: nothing twice
+    assert states_equal(target, original)
+    for i, result in enumerate(results.values()):
+        assert result.valid and result.name == f"swap-L{i}"
+        assert result.evidence["sham_control"] is True and len(result.shams) == 2
+        assert torch.equal(result.baseline.scores, results["L0"].baseline.scores)
+    effects = [r.stats["pooled"]["effect"] for r in results.values()]
+    assert results["L0"].stats["pooled"]["sham_effect_values"] == effects[1:]
+
+
+def test_a_result_needs_arms_that_were_scored():
+    donor, target = tiny("llama", 1), tiny("llama", 2)
+    with _experiment(target).open() as session:
+        session.arm("a", SwapEdit(donor, [PartRef.mlp(0)]))
+        with pytest.raises(KeyError, match="not been scored"):
+            session.result("a", shams=["b"])
+        with pytest.raises(ValueError, match="own shams"):
+            session.result("a", shams=["a"])
+    with pytest.raises(RuntimeError, match="not open"):
+        session.arm("late", SwapEdit(donor, [PartRef.mlp(1)]))
+
+
+def test_a_session_resumes_from_its_checkpoints(tmp_path):
+    donor, target = tiny("llama", 1), tiny("llama", 2)
+    edits = {f"L{i}": [PartRef.mlp(i)] for i in range(3)}
+
+    task, calls = _counting_task()
+    with pytest.raises(RuntimeError, match="interrupted"):
+        with _experiment(target, task).open(checkpoint_dir=tmp_path) as session:
+            session.arm("L0", SwapEdit(donor, edits["L0"]))
+            session.arm("L1", SwapEdit(donor, edits["L1"]))
+            raise RuntimeError("interrupted")
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["arm_L0.json", "arm_L1.json"]
+    first_run = {n: a.scores.clone() for n, a in session.arms.items()}
+
+    task, calls = _counting_task()
+    with _experiment(target, task).open(checkpoint_dir=tmp_path) as session:
+        for name, refs in edits.items():
+            session.arm(name, SwapEdit(donor, refs))
+        result = session.result("L2", shams=["L0", "L1"])
+    assert calls["n"] == 2 + 1  # baseline twice and the one arm that was missing
+    assert session.arms["L0"].resumed and session.arms["L1"].resumed
+    assert not session.arms["L2"].resumed
+    assert torch.equal(session.arms["L0"].scores, first_run["L0"])
+    assert result.valid and result.to_dict()["arms"]["shams"][0]["resumed"] is True
+
+
+def test_a_checkpoint_is_not_reused_for_another_model_task_or_edit(tmp_path):
+    donor, target = tiny("llama", 1), tiny("llama", 2)
+    with _experiment(target).open(checkpoint_dir=tmp_path) as session:
+        session.arm("a", SwapEdit(donor, [PartRef.mlp(0)]))
+
+    def reused(model, task=None, edit=None):
+        task = task or LogProbTask(ToyTokenizer(), items(12), batch_size=4)
+        with _experiment(model, task).open(checkpoint_dir=tmp_path / "..") as _:
+            pass
+        with _experiment(model, task).open(checkpoint_dir=tmp_path) as session:
+            return session.arm("a", edit or SwapEdit(donor, [PartRef.mlp(0)])).resumed
+
+    assert reused(target) is True
+    other_model = tiny("llama", 3)
+    assert reused(other_model) is False  # other weights, other baseline
+    with _experiment(target).open(checkpoint_dir=tmp_path) as session:  # put it back
+        session.arm("a", SwapEdit(donor, [PartRef.mlp(0)]))
+    assert reused(target, task=LogProbTask(ToyTokenizer(), items(10), batch_size=4)) is False
+    with _experiment(target).open(checkpoint_dir=tmp_path) as session:
+        session.arm("a", SwapEdit(donor, [PartRef.mlp(0)]))
+    assert reused(target, edit=SwapEdit(donor, [PartRef.mlp(1)])) is False
+
+
+def test_item_sources_are_reported_one_by_one_as_separate_measurements():
+    donor, target = tiny("llama", 1), tiny("llama", 2)
+    groups = ["first"] * 7 + ["second"] * 5
+    task = LogProbTask(ToyTokenizer(), items(12), batch_size=4, groups=groups)
+    treatment = SwapEdit(donor, [PartRef.attention(1)])
+    result = _experiment(target, task).run(
+        treatment, shams=noise_shams(target, treatment, n=3), folds=2
+    )
+    assert result.valid
+    by_source = result.stats["groups"]
+    assert list(by_source) == ["first", "second"]
+    assert (by_source["first"]["n_items"], by_source["second"]["n_items"]) == (7, 5)
+    diff = result.treatment.scores - result.baseline.scores
+    assert by_source["first"]["effect"] == pytest.approx(diff[:7].mean().item())
+    assert by_source["second"]["effect"] == pytest.approx(diff[7:].mean().item())
+    assert len(by_source["second"]["sham_effect_values"]) == 3
+    assert result.evidence["independent_measurements"] == 2
+    assert result.evidence["measurement_labels"] == ["first", "second"]
+    agree = (by_source["first"]["effect"] > 0) == (by_source["second"]["effect"] > 0)
+    assert result.evidence["measurements_agree"] is agree
+    assert result.evidence["seeds"] == 1  # two sources are two measurements, not two seeds
+    assert "first (7 items)" in result.summary() and "second (5 items)" in result.summary()
+
+    with pytest.raises(ValueError, match="group labels"):
+        LogProbTask(ToyTokenizer(), items(12), groups=["only-one"])
+    one_source = _experiment(target).run(treatment)
+    assert "groups" not in one_source.stats
+    assert one_source.evidence["independent_measurements"] == 1
+
+
+def test_recompile_on_another_device_compares_weights_only(tmp_path):
+    from model_garage.surgery import recompile_check
+
+    donor, target = tiny("llama", 1), tiny("llama", 2)
+    SwapEdit(donor, [PartRef.attention(1)]).apply(target)
+    same = recompile_check(target, directory=str(tmp_path / "a"))
+    assert same["equal"] and same["outputs_compared"] is True
+    assert same["logits_max_abs_diff"] == 0.0
+    # Reloading onto another device compares the weights exactly and skips the outputs.
+    weights_only = recompile_check(
+        target, directory=str(tmp_path / "b"), reload_device="cpu", compare_outputs=False
+    )
+    assert weights_only["equal"] and weights_only["state_equal"]
+    assert weights_only["outputs_compared"] is False
+    assert weights_only["logits_max_abs_diff"] is None

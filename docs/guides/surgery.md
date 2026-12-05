@@ -121,15 +121,50 @@ Items are never truncated. An item longer than `max_tokens` is an error.
 ## Replication
 
 The edits here are deterministic: no training, no sampling. Running the same edit twice
-gives the same numbers, so the runner performs one run and reports `evidence.seeds: 1`.
+gives the same numbers, so one run reports `evidence.seeds: 1`.
 
 `folds=k` splits the items into `k` disjoint sets and reports the effect on each. That shows
 whether the effect holds across the items or is carried by a few of them. Folds are parts of
 one measurement: they are reported as `evidence.item_folds` and are **not** counted as seeds.
 
-Replicating a deterministic swap means measuring it again on something independent: a second
-set of items from another source, or a second pair of models. Run the experiment again on
-those and report both.
+Replicating a deterministic swap means measuring it again on something independent. Give the
+task items from more than one source and label each item with its source:
+
+```python
+task = ChoiceTask(tokenizer, arc_items + hellaswag_items, metric="margin",
+                  groups=["arc"] * len(arc_items) + ["hellaswag"] * len(hellaswag_items))
+```
+
+The result then reports every source on its own under `stats.groups`, counts them in
+`evidence.independent_measurements`, and says in `evidence.measurements_agree` whether the
+effect has the same sign in all of them. A second pair of models is a second experiment.
+
+## Many edits against one baseline
+
+`Experiment.run` scores the baseline for one treatment. To map a model (every layer, many
+head sets), open a session: the baseline is scored once, each edit is scored once under a
+name, and results are assembled from the named arms, so one arm can be the treatment of one
+result and a sham of another.
+
+```python
+with experiment.open(checkpoint_dir="results/arms") as session:
+    session.identity([PartRef.attention(i) for i in range(n_layers)])
+    for i in range(n_layers):
+        session.arm(f"L{i}", SwapEdit(donor, [PartRef.attention(i)]))
+    results = {
+        i: session.result(f"L{i}", shams=[f"L{j}" for j in range(n_layers) if j != i],
+                          name=f"attention-L{i}", folds=3)
+        for i in range(n_layers)
+    }
+```
+
+With `checkpoint_dir` each finished arm is written to disk at once. A later session picks
+those arms up instead of scoring them again, but only if the baseline scores, the model's
+weights, the task and the edit are identical to the ones the arm was scored against.
+
+For a model that does not fit twice on one device, `session.arm(..., recompile=True,
+reload_device="cpu")` loads the saved copy elsewhere. The weights are still compared
+exactly; the outputs are not, and the result says so.
 
 ## Check a new model first
 

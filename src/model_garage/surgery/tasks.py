@@ -41,6 +41,16 @@ def _encode(tokenizer, text: str, special: bool) -> list[int]:
     return list(tokenizer(text, add_special_tokens=special)["input_ids"])
 
 
+def _check_groups(groups: Sequence[str] | None, n_items: int) -> list[str] | None:
+    """Per-item source labels: items from separate sources are separate measurements."""
+    if groups is None:
+        return None
+    labels = [str(g) for g in groups]
+    if len(labels) != n_items:
+        raise ValueError(f"{len(labels)} group labels were given for {n_items} items")
+    return labels
+
+
 def _hash(payload) -> str:
     return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()[:16]
 
@@ -65,6 +75,7 @@ class LogProbTask:
         batch_size: int = 8,
         reduction: str = "mean",
         max_tokens: int | None = None,
+        groups: Sequence[str] | None = None,
     ) -> None:
         if reduction not in ("mean", "sum"):
             raise ValueError("reduction must be 'mean' or 'sum'")
@@ -100,9 +111,17 @@ class LogProbTask:
                 )
             self._encoded.append((prompt_ids, target_ids))
         self.n_items = len(self._encoded)
+        self.groups = _check_groups(groups, self.n_items)
 
     def fingerprint(self) -> str:
-        return _hash({"kind": "logprob", "reduction": self.reduction, "ids": self._encoded})
+        return _hash(
+            {
+                "kind": "logprob",
+                "reduction": self.reduction,
+                "ids": self._encoded,
+                "groups": self.groups,
+            }
+        )
 
     def describe(self) -> dict:
         return {
@@ -169,6 +188,7 @@ class ChoiceTask:
         batch_size: int = 8,
         metric: str = "accuracy",
         max_tokens: int | None = None,
+        groups: Sequence[str] | None = None,
     ) -> None:
         if metric not in ("accuracy", "margin"):
             raise ValueError("metric must be 'accuracy' or 'margin'")
@@ -191,6 +211,7 @@ class ChoiceTask:
             tokenizer, flat, name=name, batch_size=batch_size, max_tokens=max_tokens
         )
         self.n_items = len(self._spans)
+        self.groups = _check_groups(groups, self.n_items)
 
     def fingerprint(self) -> str:
         return _hash(
@@ -199,6 +220,7 @@ class ChoiceTask:
                 "metric": self.metric,
                 "inner": self._inner.fingerprint(),
                 "spans": self._spans,
+                "groups": self.groups,
             }
         )
 
@@ -250,6 +272,7 @@ class CallableTask:
         self.binary = bool(binary)
         self._fn = fn
         self._fingerprint = fingerprint
+        self.groups = None
 
     def fingerprint(self) -> str:
         return self._fingerprint

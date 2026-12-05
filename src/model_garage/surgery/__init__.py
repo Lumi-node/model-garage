@@ -52,6 +52,7 @@ from model_garage.surgery.experiment import (
     ArmResult,
     Experiment,
     ExperimentResult,
+    Session,
     SurgeryIntegrityError,
 )
 from model_garage.surgery.layout import (
@@ -100,6 +101,7 @@ __all__ = [
     "ReadBack",
     "Receipt",
     "ScaleEdit",
+    "Session",
     "ShapeMismatch",
     "SurgeryIntegrityError",
     "SwapEdit",
