@@ -1,4 +1,4 @@
-"""Model Garage CLI theme - retro mechanic aesthetic."""
+"""Colours and tables for the Model Garage command line."""
 
 from rich.console import Console
 from rich.table import Table
@@ -24,25 +24,10 @@ GARAGE_THEME = Theme(
 
 console = Console(theme=GARAGE_THEME)
 
-BANNER = r"""
-[cyan]
- ╔══════════════════════════════════════════════════════════╗
- ║  ███╗   ███╗ ██████╗ ██████╗ ███████╗██╗                ║
- ║  ████╗ ████║██╔═══██╗██╔══██╗██╔════╝██║                ║
- ║  ██╔████╔██║██║   ██║██║  ██║█████╗  ██║                ║
- ║  ██║╚██╔╝██║██║   ██║██║  ██║██╔══╝  ██║                ║
- ║  ██║ ╚═╝ ██║╚██████╔╝██████╔╝███████╗███████╗           ║
- ║  ╚═╝     ╚═╝ ╚═════╝ ╚═════╝ ╚══════╝╚══════╝           ║
- ║   ██████╗  █████╗ ██████╗  █████╗  ██████╗ ███████╗     ║
- ║  ██╔════╝ ██╔══██╗██╔══██╗██╔══██╗██╔════╝ ██╔════╝     ║
- ║  ██║  ███╗███████║██████╔╝███████║██║  ███╗█████╗       ║
- ║  ██║   ██║██╔══██║██╔══██╗██╔══██║██║   ██║██╔══╝       ║
- ║  ╚██████╔╝██║  ██║██║  ██║██║  ██║╚██████╔╝███████╗     ║
- ║   ╚═════╝ ╚═╝  ╚═╝╚═╝  ╚═╝╚═╝  ╚═╝ ╚═════╝ ╚══════╝     ║
- ╚══════════════════════════════════════════════════════════╝
-[/cyan]
-[dim]  Open the hood on neural networks. v{version}[/dim]
-"""
+BANNER = (
+    "[bold]Model Garage[/bold] [dim]v{version}[/dim]\n"
+    "[dim]Edit the weights of language models part by part.[/dim]"
+)
 
 
 def print_banner(version: str = "0.1.0"):
@@ -51,7 +36,7 @@ def print_banner(version: str = "0.1.0"):
 
 
 def print_model_card(info: dict):
-    """Print a model info card in retro style."""
+    """Print a model info card."""
     table = Table(
         title=f"[model]{info.get('model_id', 'Unknown')}[/model]",
         border_style="cyan",

@@ -4,7 +4,7 @@ import typer
 
 app = typer.Typer(
     name="garage",
-    help="Open the hood on neural networks.",
+    help="Edit the weights of language models part by part, with the controls built in.",
     no_args_is_help=True,
     rich_markup_mode="rich",
 )
