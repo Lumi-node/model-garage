@@ -1,6 +1,6 @@
 # CLI Reference
 
-Model Garage provides a retro-themed CLI built with [Typer](https://typer.tiangolo.com/) and [Rich](https://rich.readthedocs.io/).
+Model Garage has a command line built with [Typer](https://typer.tiangolo.com/) and [Rich](https://rich.readthedocs.io/).
 
 ## Installation
 

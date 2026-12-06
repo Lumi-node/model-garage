@@ -72,24 +72,6 @@ Low-level hook registration for capturing intermediate activations during forwar
 
 High-level API for capturing hidden states at specified layers. Returns statistics like mean activation, sparsity, and entropy.
 
-## The Four Layers of Value
-
-```
-Layer 4: Pipeline Systems
-         Complete workflows for specific applications
-
-Layer 3: Methodologies
-         Validated processes (blade injection, capability transfer)
-
-Layer 2: Combinations
-         Research insights from mixing and analyzing components
-
-Layer 1: Platform
-         The toolkit itself — extract, inject, analyze, compose
-```
-
-Model Garage starts at Layer 1 and grows upward as the community discovers new combinations and methodologies.
-
 ## Component Types
 
 Model Garage recognizes these component types in transformer architectures:
@@ -104,4 +86,4 @@ Model Garage recognizes these component types in transformer architectures:
 
 ## Supported Model Families
 
-Each model family has a `ModelDecomposer` that understands its architecture. 70+ models have been validated, but Model Garage works on **any PyTorch transformer** — if a model uses standard attention/FFN/norm patterns, existing decomposers will detect it automatically. Adding support for a new family is a single class. See the [full list of validated models](../index.md#supported-architectures) or learn how to [contribute a new family](../contributing.md).
+Each model family has a `ModelDecomposer` that maps its architecture. The test suite exercises GPT-2 and DistilGPT-2; the other families have mappings that have not been tested end to end. The [surgery harness](../guides/surgery.md) has its own, stricter check: it has passed its self-check on seven models with three weight layouts, listed on the [home page](../index.md). To add a family, see [contributing](../contributing.md).

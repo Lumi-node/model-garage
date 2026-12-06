@@ -106,5 +106,5 @@ print(f"Compatible: {comparison['compatible_parts']}")
 
 - Learn about the [core concepts](concepts.md) behind the library
 - Deep dive into [extraction](../guides/extraction.md), [injection](../guides/injection.md), or [analysis](../guides/analysis.md)
-- Read the [research papers](../research/index.md) for validated methodologies
+- Read the [surgery guide](../guides/surgery.md) to edit weights with controls, and the [studies](../studies/index.md) for what has been measured
 - See the [examples/](https://github.com/Lumi-node/model-garage/tree/main/examples) directory for complete scripts

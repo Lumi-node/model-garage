@@ -1,9 +1,5 @@
 # Activation Analysis
 
-<figure markdown="span">
-  ![Neural Net Diagnostic Scanner](../assets/images/diagnostic_scanner.jpg){ width="700" loading=lazy }
-</figure>
-
 Capture and inspect hidden states at any layer. Understand what each layer contributes through activation statistics, entropy measurement, and sparsity analysis.
 
 ## Hook-Based Capture

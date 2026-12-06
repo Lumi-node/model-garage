@@ -1,9 +1,5 @@
 # Component Extraction
 
-<figure markdown="span">
-  ![Extraction Surgery](../assets/images/extraction_surgery.jpg){ width="700" loading=lazy }
-</figure>
-
 Pull real `nn.Module` components from any supported transformer model. Extracted components retain their full parameters and can be run, analyzed, saved, or transplanted into another model.
 
 ## Basic Extraction
