@@ -1,0 +1,633 @@
+{
+ "models": [
+  {
+   "model": "gpt2",
+   "passed": true,
+   "layout": {
+    "style": "gpt2",
+    "layers_path": "transformer.h",
+    "n_layers": 12,
+    "hidden_size": 768,
+    "n_heads": 12,
+    "n_kv_heads": 12,
+    "head_dim": 64,
+    "mlp_width": 3072
+   },
+   "dtype": "torch.float32",
+   "rtol": 0.0001,
+   "notes": [
+    "the output head is tied to the input embedding: they are one tensor"
+   ],
+   "n_parameters": 124439808,
+   "checks": [
+    {
+     "check": "coverage",
+     "layer": 0,
+     "passed": true
+    },
+    {
+     "check": "head exchange",
+     "layer": 0,
+     "passed": true
+    },
+    {
+     "check": "key/value pairing",
+     "layer": 0,
+     "passed": true
+    },
+    {
+     "check": "neuron exchange",
+     "layer": 0,
+     "passed": true
+    },
+    {
+     "check": "coverage",
+     "layer": 6,
+     "passed": true
+    },
+    {
+     "check": "head exchange",
+     "layer": 6,
+     "passed": true
+    },
+    {
+     "check": "key/value pairing",
+     "layer": 6,
+     "passed": true
+    },
+    {
+     "check": "neuron exchange",
+     "layer": 6,
+     "passed": true
+    },
+    {
+     "check": "coverage",
+     "layer": 11,
+     "passed": true
+    },
+    {
+     "check": "head exchange",
+     "layer": 11,
+     "passed": true
+    },
+    {
+     "check": "key/value pairing",
+     "layer": 11,
+     "passed": true
+    },
+    {
+     "check": "neuron exchange",
+     "layer": 11,
+     "passed": true
+    },
+    {
+     "check": "state restored",
+     "passed": true
+    },
+    {
+     "check": "recompile",
+     "passed": true
+    }
+   ]
+  },
+  {
+   "model": "distilgpt2",
+   "passed": true,
+   "layout": {
+    "style": "gpt2",
+    "layers_path": "transformer.h",
+    "n_layers": 6,
+    "hidden_size": 768,
+    "n_heads": 12,
+    "n_kv_heads": 12,
+    "head_dim": 64,
+    "mlp_width": 3072
+   },
+   "dtype": "torch.float32",
+   "rtol": 0.0001,
+   "notes": [
+    "the output head is tied to the input embedding: they are one tensor"
+   ],
+   "n_parameters": 81912576,
+   "checks": [
+    {
+     "check": "coverage",
+     "layer": 0,
+     "passed": true
+    },
+    {
+     "check": "head exchange",
+     "layer": 0,
+     "passed": true
+    },
+    {
+     "check": "key/value pairing",
+     "layer": 0,
+     "passed": true
+    },
+    {
+     "check": "neuron exchange",
+     "layer": 0,
+     "passed": true
+    },
+    {
+     "check": "coverage",
+     "layer": 3,
+     "passed": true
+    },
+    {
+     "check": "head exchange",
+     "layer": 3,
+     "passed": true
+    },
+    {
+     "check": "key/value pairing",
+     "layer": 3,
+     "passed": true
+    },
+    {
+     "check": "neuron exchange",
+     "layer": 3,
+     "passed": true
+    },
+    {
+     "check": "coverage",
+     "layer": 5,
+     "passed": true
+    },
+    {
+     "check": "head exchange",
+     "layer": 5,
+     "passed": true
+    },
+    {
+     "check": "key/value pairing",
+     "layer": 5,
+     "passed": true
+    },
+    {
+     "check": "neuron exchange",
+     "layer": 5,
+     "passed": true
+    },
+    {
+     "check": "state restored",
+     "passed": true
+    },
+    {
+     "check": "recompile",
+     "passed": true
+    }
+   ]
+  },
+  {
+   "model": "gemma-3-270m",
+   "passed": true,
+   "layout": {
+    "style": "llama",
+    "layers_path": "model.layers",
+    "n_layers": 18,
+    "hidden_size": 640,
+    "n_heads": 4,
+    "n_kv_heads": 1,
+    "head_dim": 256,
+    "mlp_width": 2048
+   },
+   "dtype": "torch.float32",
+   "rtol": 0.0001,
+   "notes": [
+    "each key/value head is shared by 4 query heads: a single head owns only its query rows and output columns",
+    "the output head is tied to the input embedding: they are one tensor"
+   ],
+   "n_parameters": 268098176,
+   "checks": [
+    {
+     "check": "coverage",
+     "layer": 0,
+     "passed": true
+    },
+    {
+     "check": "head exchange",
+     "layer": 0,
+     "passed": true
+    },
+    {
+     "check": "key/value pairing",
+     "layer": 0,
+     "passed": true
+    },
+    {
+     "check": "neuron exchange",
+     "layer": 0,
+     "passed": true
+    },
+    {
+     "check": "coverage",
+     "layer": 9,
+     "passed": true
+    },
+    {
+     "check": "head exchange",
+     "layer": 9,
+     "passed": true
+    },
+    {
+     "check": "key/value pairing",
+     "layer": 9,
+     "passed": true
+    },
+    {
+     "check": "neuron exchange",
+     "layer": 9,
+     "passed": true
+    },
+    {
+     "check": "coverage",
+     "layer": 17,
+     "passed": true
+    },
+    {
+     "check": "head exchange",
+     "layer": 17,
+     "passed": true
+    },
+    {
+     "check": "key/value pairing",
+     "layer": 17,
+     "passed": true
+    },
+    {
+     "check": "neuron exchange",
+     "layer": 17,
+     "passed": true
+    },
+    {
+     "check": "state restored",
+     "passed": true
+    },
+    {
+     "check": "recompile",
+     "passed": true
+    }
+   ]
+  },
+  {
+   "model": "gemma-3-270m-it",
+   "passed": true,
+   "layout": {
+    "style": "llama",
+    "layers_path": "model.layers",
+    "n_layers": 18,
+    "hidden_size": 640,
+    "n_heads": 4,
+    "n_kv_heads": 1,
+    "head_dim": 256,
+    "mlp_width": 2048
+   },
+   "dtype": "torch.float32",
+   "rtol": 0.0001,
+   "notes": [
+    "each key/value head is shared by 4 query heads: a single head owns only its query rows and output columns",
+    "the output head is tied to the input embedding: they are one tensor"
+   ],
+   "n_parameters": 268098176,
+   "checks": [
+    {
+     "check": "coverage",
+     "layer": 0,
+     "passed": true
+    },
+    {
+     "check": "head exchange",
+     "layer": 0,
+     "passed": true
+    },
+    {
+     "check": "key/value pairing",
+     "layer": 0,
+     "passed": true
+    },
+    {
+     "check": "neuron exchange",
+     "layer": 0,
+     "passed": true
+    },
+    {
+     "check": "coverage",
+     "layer": 9,
+     "passed": true
+    },
+    {
+     "check": "head exchange",
+     "layer": 9,
+     "passed": true
+    },
+    {
+     "check": "key/value pairing",
+     "layer": 9,
+     "passed": true
+    },
+    {
+     "check": "neuron exchange",
+     "layer": 9,
+     "passed": true
+    },
+    {
+     "check": "coverage",
+     "layer": 17,
+     "passed": true
+    },
+    {
+     "check": "head exchange",
+     "layer": 17,
+     "passed": true
+    },
+    {
+     "check": "key/value pairing",
+     "layer": 17,
+     "passed": true
+    },
+    {
+     "check": "neuron exchange",
+     "layer": 17,
+     "passed": true
+    },
+    {
+     "check": "state restored",
+     "passed": true
+    },
+    {
+     "check": "recompile",
+     "passed": true
+    }
+   ]
+  },
+  {
+   "model": "functiongemma-270m-it",
+   "passed": true,
+   "layout": {
+    "style": "llama",
+    "layers_path": "model.layers",
+    "n_layers": 18,
+    "hidden_size": 640,
+    "n_heads": 4,
+    "n_kv_heads": 1,
+    "head_dim": 256,
+    "mlp_width": 2048
+   },
+   "dtype": "torch.float32",
+   "rtol": 0.0001,
+   "notes": [
+    "each key/value head is shared by 4 query heads: a single head owns only its query rows and output columns",
+    "the output head is tied to the input embedding: they are one tensor"
+   ],
+   "n_parameters": 268098176,
+   "checks": [
+    {
+     "check": "coverage",
+     "layer": 0,
+     "passed": true
+    },
+    {
+     "check": "head exchange",
+     "layer": 0,
+     "passed": true
+    },
+    {
+     "check": "key/value pairing",
+     "layer": 0,
+     "passed": true
+    },
+    {
+     "check": "neuron exchange",
+     "layer": 0,
+     "passed": true
+    },
+    {
+     "check": "coverage",
+     "layer": 9,
+     "passed": true
+    },
+    {
+     "check": "head exchange",
+     "layer": 9,
+     "passed": true
+    },
+    {
+     "check": "key/value pairing",
+     "layer": 9,
+     "passed": true
+    },
+    {
+     "check": "neuron exchange",
+     "layer": 9,
+     "passed": true
+    },
+    {
+     "check": "coverage",
+     "layer": 17,
+     "passed": true
+    },
+    {
+     "check": "head exchange",
+     "layer": 17,
+     "passed": true
+    },
+    {
+     "check": "key/value pairing",
+     "layer": 17,
+     "passed": true
+    },
+    {
+     "check": "neuron exchange",
+     "layer": 17,
+     "passed": true
+    },
+    {
+     "check": "state restored",
+     "passed": true
+    },
+    {
+     "check": "recompile",
+     "passed": true
+    }
+   ]
+  },
+  {
+   "model": "Phi-3.5-mini-instruct",
+   "passed": true,
+   "layout": {
+    "style": "phi3",
+    "layers_path": "model.layers",
+    "n_layers": 32,
+    "hidden_size": 3072,
+    "n_heads": 32,
+    "n_kv_heads": 32,
+    "head_dim": 96,
+    "mlp_width": 8192
+   },
+   "dtype": "torch.float32",
+   "rtol": 0.0001,
+   "notes": [],
+   "n_parameters": 3821079552,
+   "checks": [
+    {
+     "check": "coverage",
+     "layer": 0,
+     "passed": true
+    },
+    {
+     "check": "head exchange",
+     "layer": 0,
+     "passed": true
+    },
+    {
+     "check": "key/value pairing",
+     "layer": 0,
+     "passed": true
+    },
+    {
+     "check": "neuron exchange",
+     "layer": 0,
+     "passed": true
+    },
+    {
+     "check": "coverage",
+     "layer": 16,
+     "passed": true
+    },
+    {
+     "check": "head exchange",
+     "layer": 16,
+     "passed": true
+    },
+    {
+     "check": "key/value pairing",
+     "layer": 16,
+     "passed": true
+    },
+    {
+     "check": "neuron exchange",
+     "layer": 16,
+     "passed": true
+    },
+    {
+     "check": "coverage",
+     "layer": 31,
+     "passed": true
+    },
+    {
+     "check": "head exchange",
+     "layer": 31,
+     "passed": true
+    },
+    {
+     "check": "key/value pairing",
+     "layer": 31,
+     "passed": true
+    },
+    {
+     "check": "neuron exchange",
+     "layer": 31,
+     "passed": true
+    },
+    {
+     "check": "state restored",
+     "passed": true
+    },
+    {
+     "check": "recompile",
+     "passed": true
+    }
+   ]
+  },
+  {
+   "model": "MediPhi",
+   "passed": true,
+   "layout": {
+    "style": "phi3",
+    "layers_path": "model.layers",
+    "n_layers": 32,
+    "hidden_size": 3072,
+    "n_heads": 32,
+    "n_kv_heads": 32,
+    "head_dim": 96,
+    "mlp_width": 8192
+   },
+   "dtype": "torch.float32",
+   "rtol": 0.0001,
+   "notes": [],
+   "n_parameters": 3821079552,
+   "checks": [
+    {
+     "check": "coverage",
+     "layer": 0,
+     "passed": true
+    },
+    {
+     "check": "head exchange",
+     "layer": 0,
+     "passed": true
+    },
+    {
+     "check": "key/value pairing",
+     "layer": 0,
+     "passed": true
+    },
+    {
+     "check": "neuron exchange",
+     "layer": 0,
+     "passed": true
+    },
+    {
+     "check": "coverage",
+     "layer": 16,
+     "passed": true
+    },
+    {
+     "check": "head exchange",
+     "layer": 16,
+     "passed": true
+    },
+    {
+     "check": "key/value pairing",
+     "layer": 16,
+     "passed": true
+    },
+    {
+     "check": "neuron exchange",
+     "layer": 16,
+     "passed": true
+    },
+    {
+     "check": "coverage",
+     "layer": 31,
+     "passed": true
+    },
+    {
+     "check": "head exchange",
+     "layer": 31,
+     "passed": true
+    },
+    {
+     "check": "key/value pairing",
+     "layer": 31,
+     "passed": true
+    },
+    {
+     "check": "neuron exchange",
+     "layer": 31,
+     "passed": true
+    },
+    {
+     "check": "state restored",
+     "passed": true
+    },
+    {
+     "check": "recompile",
+     "passed": true
+    }
+   ]
+  }
+ ]
+}

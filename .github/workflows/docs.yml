@@ -5,6 +5,9 @@ on:
     branches: [main]
     paths:
       - 'docs/**'
+      - 'overrides/**'
+      - 'studies/**'
+      - 'scripts/build_site_figures.py'
       - 'mkdocs.yml'
       - 'src/**'
   workflow_dispatch:
@@ -31,11 +34,14 @@ jobs:
 
       - name: Install dependencies
         run: |
-          pip install mkdocs-material mkdocstrings[python] pymdown-extensions
+          pip install "mkdocs<2" mkdocs-material "mkdocstrings[python]" pymdown-extensions
           pip install -e "."
 
+      - name: Figures and numbers match the study data
+        run: python scripts/build_site_figures.py --check
+
       - name: Build docs
-        run: mkdocs build
+        run: mkdocs build --strict
 
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3

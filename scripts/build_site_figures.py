@@ -1,0 +1,777 @@
+#!/usr/bin/env python3
+"""Draw the site's figures and numbers from the study result files.
+
+Every figure and every number on the landing page and the study pages is generated
+here from `studies/*/data/*.json`. Nothing is typed in by hand, so the site cannot
+drift from the results.
+
+    python scripts/build_site_figures.py           # rewrite the partials
+    python scripts/build_site_figures.py --check   # exit 1 if they are out of date
+
+Outputs, all under `overrides/partials/`:
+
+    garage_data.html                 numbers, as a Jinja template to import
+    figures/parts_diagram.html       the parts of a model, numbered
+    figures/fig_head_sets.html       most-changed heads against random sets
+    figures/fig_layers.html          share reached by the heads of each layer
+    figures/fig_sham_cloud.html      a swap inside the range of its sham controls
+    figures/code_sample.html         the code sample, highlighted
+"""
+
+from __future__ import annotations
+
+import argparse
+import html
+import json
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+STUDIES = ROOT / "studies"
+OUT = ROOT / "overrides" / "partials"
+
+MINUS = "−"
+
+
+# ----------------------------------------------------------------------------- helpers
+
+
+def esc(text: object) -> str:
+    return html.escape(str(text), quote=True)
+
+
+def pct(x: float, digits: int = 1) -> str:
+    """0.416 -> '41.6%' with a real minus sign."""
+    s = f"{abs(x) * 100:.{digits}f}%"
+    return (MINUS + s) if round(x * 100, digits) < 0 else s
+
+
+def signed(x: float, digits: int = 3) -> str:
+    s = f"{abs(x):.{digits}f}"
+    if float(s) == 0:
+        return s
+    return (MINUS if x < 0 else "+") + s
+
+
+def pval(p: float) -> str:
+    """Two decimals from 0.10 up, three below, four below 0.001. 0.04 stays '0.04'."""
+    if p < 0.001:
+        return f"{p:.4f}"
+    if p >= 0.095 or abs(p - round(p, 2)) < 1e-9:
+        return f"{p:.2f}"
+    return f"{p:.3f}"
+
+
+def load(rel: str) -> dict:
+    return json.loads((STUDIES / rel).read_text())
+
+
+def mark(tip_value: str, tip_label: str, inner: str, cls: str = "") -> str:
+    """One hoverable, focusable mark. The tooltip reads the two data attributes."""
+    label = f"{tip_label}: {tip_value}"
+    return (
+        f'<g class="mgc-mark {cls}" tabindex="0" role="img" aria-label="{esc(label)}" '
+        f'data-v="{esc(tip_value)}" data-l="{esc(tip_label)}">{inner}</g>'
+    )
+
+
+def table(headers: list[str], rows: list[list[str]], numeric_from: int = 1) -> str:
+    head = "".join(f"<th>{esc(h)}</th>" for h in headers)
+    body = ""
+    for row in rows:
+        cells = "".join(
+            f'<td class="{"mg-num" if i >= numeric_from else ""}">{esc(c)}</td>'
+            for i, c in enumerate(row)
+        )
+        body += f"<tr>{cells}</tr>"
+    return f"<table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>"
+
+
+def figure(name: str, svg: str, caption: str, data_table: str, min_width: int = 560) -> str:
+    return (
+        f'<figure class="mg-fig" id="{name}">'
+        f'<div class="mg-fig__plot"><div style="min-width:{min_width}px">{svg}</div></div>'
+        f"<figcaption>{caption}</figcaption>"
+        f'<details class="mg-fig__data"><summary>Data behind this figure</summary>'
+        f"{data_table}</details>"
+        f"</figure>\n"
+    )
+
+
+# ----------------------------------------------------------------------------- strip plot
+
+
+def beeswarm(xs: list[float], fixed: list[tuple[float, float]], r: float, step: float) -> list:
+    """Vertical offsets so that dots at pixel positions `xs` do not overlap.
+
+    `fixed` are (x, radius) of marks already sitting on the centre line.
+    """
+    placed: list[tuple[float, float, float]] = [(x, 0.0, rr) for x, rr in fixed]
+    offsets = []
+    order = sorted(range(len(xs)), key=lambda i: xs[i])
+    result = [0.0] * len(xs)
+    candidates = [0.0]
+    for k in range(1, 4):
+        candidates += [-k * step, k * step]
+    for i in order:
+        x = xs[i]
+        chosen = candidates[-1]
+        for dy in candidates:
+            ok = all((x - px) ** 2 + (dy - py) ** 2 >= (r + pr + 2) ** 2 for px, py, pr in placed)
+            if ok:
+                chosen = dy
+                break
+        placed.append((x, chosen, r))
+        result[i] = chosen
+        offsets.append(chosen)
+    return result
+
+
+def strip_plot(
+    *,
+    controls: list[float],
+    control_tips: list[tuple[str, str]],
+    highlights: list[dict],
+    domain: tuple[float, float],
+    ticks: list[float],
+    tick_fmt,
+    cloud_label: str,
+    zero_label: str | None = None,
+    title: str,
+) -> str:
+    W, H = 720, 208
+    x0, x1 = 40, 690
+    cy, axis_y = 100, 180
+    lo, hi = domain
+
+    def sx(v: float) -> float:
+        return x0 + (v - lo) / (hi - lo) * (x1 - x0)
+
+    parts = [
+        f'<svg class="mgc" viewBox="0 0 {W} {H}" role="group" aria-label="{esc(title)}" '
+        f'xmlns="http://www.w3.org/2000/svg">'
+    ]
+    # axis
+    parts.append(f'<line class="mgc-axis" x1="{x0}" y1="{axis_y}" x2="{x1}" y2="{axis_y}"/>')
+    for t in ticks:
+        x = sx(t)
+        parts.append(
+            f'<line class="mgc-axis" x1="{x:.1f}" y1="{axis_y}" x2="{x:.1f}" y2="{axis_y + 4}"/>'
+        )
+        parts.append(
+            f'<text class="mgc-tick" x="{x:.1f}" y="{axis_y + 18}" text-anchor="middle">'
+            f"{esc(tick_fmt(t))}</text>"
+        )
+    if zero_label is not None and lo < 0 < hi:
+        x = sx(0)
+        parts.append(f'<line class="mgc-grid" x1="{x:.1f}" y1="50" x2="{x:.1f}" y2="{axis_y}"/>')
+        parts.append(
+            f'<text class="mgc-tick" x="{x + 6:.1f}" y="58" text-anchor="start">'
+            f"{esc(zero_label)}</text>"
+        )
+
+    # control cloud
+    r = 5
+    xs = [sx(v) for v in controls]
+    fixed = [(sx(h["value"]), h.get("r", 6.5)) for h in highlights]
+    dys = beeswarm(xs, fixed, r, step=2 * r + 2)
+    for x, dy, (tv, tl) in zip(xs, dys, control_tips, strict=True):
+        inner = (
+            f'<circle class="mgc-hit" cx="{x:.1f}" cy="{cy + dy:.1f}" r="12"/>'
+            f'<circle class="mgc-control" cx="{x:.1f}" cy="{cy + dy:.1f}" r="{r}"/>'
+        )
+        parts.append(mark(tv, tl, inner))
+
+    # bracket under the cloud
+    bx0, bx1 = min(xs) - r, max(xs) + r
+    by = 148
+    parts.append(f'<path class="mgc-bracket" d="M{bx0:.1f},{by - 5} V{by} H{bx1:.1f} V{by - 5}"/>')
+    mid = (bx0 + bx1) / 2
+    anchor, lx = "middle", mid
+    if mid < 170:
+        anchor, lx = "start", bx0
+    elif mid > W - 170:
+        anchor, lx = "end", bx1
+    parts.append(
+        f'<text class="mgc-label" x="{lx:.1f}" y="{by + 16}" text-anchor="{anchor}">'
+        f"{esc(cloud_label)}</text>"
+    )
+
+    # highlighted marks, each with a leader and a direct label
+    for h in highlights:
+        x = sx(h["value"])
+        hr = h.get("r", 6.5)
+        cls = "mgc-treatment" if h["kind"] == "treatment" else "mgc-reference"
+        inner = (
+            f'<circle class="mgc-hit" cx="{x:.1f}" cy="{cy}" r="14"/>'
+            f'<circle class="{cls}" cx="{x:.1f}" cy="{cy}" r="{hr}"/>'
+        )
+        parts.append(
+            f'<line class="mgc-leader" x1="{x:.1f}" y1="42" x2="{x:.1f}" y2="{cy - hr - 4}"/>'
+        )
+        parts.append(mark(h["tip_value"], h["tip_label"], inner))
+        anchor, lx = "middle", x
+        if x < 170:
+            anchor, lx = "start", x - 8
+        elif x > W - 170:
+            anchor, lx = "end", x + 8
+        parts.append(
+            f'<text class="mgc-label" x="{lx:.1f}" y="32" text-anchor="{anchor}">'
+            f'{esc(h["label"])} <tspan class="mgc-value">{esc(h["value_text"])}</tspan></text>'
+        )
+    parts.append("</svg>")
+    return "".join(parts)
+
+
+# ----------------------------------------------------------------------------- bar chart
+
+
+def column(x: float, w: float, y0: float, y: float, r: float = 4) -> str:
+    """A column from the baseline y0 to y, rounded at the data end only."""
+    h = abs(y0 - y)
+    if h < 1.5:
+        y = y0 - 1.5 if y <= y0 else y0 + 1.5
+        return f"M{x:.1f},{y0:.1f} V{y:.1f} H{x + w:.1f} V{y0:.1f} Z"
+    r = min(r, h / 2, w / 2)
+    s = -1 if y < y0 else 1  # direction the bar grows on screen
+    return (
+        f"M{x:.1f},{y0:.1f} V{y - s * r:.1f} Q{x:.1f},{y:.1f} {x + r:.1f},{y:.1f} "
+        f"H{x + w - r:.1f} Q{x + w:.1f},{y:.1f} {x + w:.1f},{y - s * r:.1f} V{y0:.1f} Z"
+    )
+
+
+def layer_chart(profile: list[dict], title: str) -> str:
+    W, H = 720, 276
+    x0, x1, top, bottom = 44, 704, 30, 232
+    lo, hi = -0.02, 0.12
+    n = len(profile)
+    band = (x1 - x0) / n
+    bw = min(14, band - 4)
+
+    def sy(v: float) -> float:
+        return bottom - (v - lo) / (hi - lo) * (bottom - top)
+
+    y0 = sy(0)
+    parts = [
+        f'<svg class="mgc" viewBox="0 0 {W} {H}" role="group" aria-label="{esc(title)}" '
+        f'xmlns="http://www.w3.org/2000/svg">'
+    ]
+    for t in (0.0, 0.05, 0.10):
+        y = sy(t)
+        cls = "mgc-axis" if t == 0 else "mgc-grid"
+        parts.append(f'<line class="{cls}" x1="{x0}" y1="{y:.1f}" x2="{x1}" y2="{y:.1f}"/>')
+        parts.append(
+            f'<text class="mgc-tick" x="{x0 - 8}" y="{y + 4:.1f}" text-anchor="end">'
+            f"{int(t * 100)}%</text>"
+        )
+    best = max(profile, key=lambda p: p["share"])
+    for i, p in enumerate(profile):
+        x = x0 + i * band + (band - bw) / 2
+        stands_out = p["p_vs_other_layers"] <= 0.05
+        cls = "mgc-treatment" if stands_out else "mgc-bar"
+        tip_v = pct(p["share"])
+        tip_l = (
+            f"Layer {p['layer']}, 95% CI {pct(p['ci95'][0])} to {pct(p['ci95'][1])}, "
+            f"p = {pval(p['p_vs_other_layers'])} against the other layers"
+        )
+        inner = (
+            f'<rect class="mgc-hit" x="{x0 + i * band:.1f}" y="{top}" width="{band:.1f}" '
+            f'height="{bottom - top}"/>'
+            f'<path class="{cls}" d="{column(x, bw, y0, sy(p["share"]))}"/>'
+        )
+        parts.append(mark(tip_v, tip_l, inner))
+        if p is best:
+            parts.append(
+                f'<text class="mgc-label" x="{x + bw / 2:.1f}" y="{sy(p["share"]) - 8:.1f}" '
+                f'text-anchor="middle">Layer {p["layer"]} '
+                f'<tspan class="mgc-value">{pct(p["share"])}</tspan></text>'
+            )
+        if p["layer"] % 4 == 0 or p["layer"] == n - 1:
+            parts.append(
+                f'<text class="mgc-tick" x="{x + bw / 2:.1f}" y="{bottom + 18}" '
+                f'text-anchor="middle">{p["layer"]}</text>'
+            )
+    parts.append(
+        f'<text class="mgc-tick" x="{x1}" y="{bottom + 36}" text-anchor="end">layer</text>'
+    )
+    parts.append("</svg>")
+    return "".join(parts)
+
+
+# ----------------------------------------------------------------------------- parts diagram
+
+PARTS = [
+    ("Output head", "PartRef.output_head()"),
+    ("Whole layer", "PartRef.whole_layer(12)"),
+    ("Attention head", "PartRef.head(12, 7)"),
+    ("Key/value group", "PartRef.kv_group(12, 3)"),
+    ("MLP block", "PartRef.mlp(12)"),
+    ("MLP neuron", "PartRef.neuron(12, 15)"),
+    ("Embedding", "PartRef.embedding()"),
+]
+
+
+def parts_diagram() -> str:
+    W, H = 474, 454
+    sx0, sx1 = 24, 246  # the stack of layers
+    cx = 284  # the callout circles; the labels start 20 to their right
+    p: list[str] = [
+        f'<svg class="mgd" viewBox="0 0 {W} {H}" role="img" '
+        f'aria-label="The parts of a transformer language model that Model Garage can edit: '
+        f"output head, whole layer, attention head, key/value group, MLP block, MLP neuron "
+        f'and embedding" xmlns="http://www.w3.org/2000/svg">'
+    ]
+
+    def slab(y: float, h: float, cls: str = "mgd-slab") -> None:
+        p.append(f'<rect class="{cls}" x="{sx0}" y="{y}" width="{sx1 - sx0}" height="{h}" rx="2"/>')
+
+    def callout(n: int, y: float, from_x: float, from_y: float | None = None) -> None:
+        fy = y if from_y is None else from_y
+        if fy == y:
+            p.append(f'<line class="mgd-leader" x1="{from_x}" y1="{y}" x2="{cx - 11}" y2="{y}"/>')
+        else:
+            p.append(f'<path class="mgd-leader" d="M{from_x},{fy} H{cx - 24} V{y} H{cx - 11}"/>')
+        p.append(f'<circle class="mgd-dot" cx="{from_x}" cy="{fy}" r="2"/>')
+        p.append(f'<circle class="mgd-num" cx="{cx}" cy="{y}" r="10.5"/>')
+        p.append(f'<text class="mgd-numt" x="{cx}" y="{y + 3.8}" text-anchor="middle">{n}</text>')
+        name, ref = PARTS[n - 1]
+        p.append(f'<text class="mgd-name" x="{cx + 20}" y="{y - 1}">{esc(name)}</text>')
+        p.append(f'<text class="mgd-ref" x="{cx + 20}" y="{y + 14}">{esc(ref)}</text>')
+
+    # 1 output head, then the final norm and the layers above
+    slab(18, 30, "mgd-block")
+    callout(1, 33, sx1)
+    slab(54, 5, "mgd-norm")
+    for y in (68, 82, 96, 110):
+        slab(y, 9)
+
+    # 2 the layer taken out of the stack. Callouts 2 to 6 sit 40 apart.
+    ly, lh = 126, 204
+    frame_w = sx1 - sx0 + 16
+    p.append(
+        f'<rect class="mgd-frame" x="{sx0 - 8}" y="{ly}" width="{frame_w}" height="{lh}" rx="3"/>'
+    )
+    p.append(f'<text class="mgd-tag" x="{sx0}" y="{ly + 17}">LAYER 12 OF 32</text>')
+    callout(2, 140, sx1 + 8)
+    slab(ly + 26, 5, "mgd-norm")
+
+    # 3 attention heads: 8 cells, each with its query, key, value and output rows
+    gap = 4
+    aw = (sx1 - sx0 - 7 * gap) / 8
+    ay, ah = 164, 46
+    for i in range(8):
+        x = sx0 + i * (aw + gap)
+        on = i == 7
+        cls = "mgd-cell mgd-on" if on else "mgd-cell"
+        p.append(
+            f'<rect class="{cls}" x="{x:.1f}" y="{ay}" width="{aw:.1f}" height="{ah}" rx="1.5"/>'
+        )
+        for k in (1, 2, 3):
+            yy = ay + k * ah / 4
+            lc = "mgd-rule mgd-rule-on" if on else "mgd-rule"
+            p.append(f'<line class="{lc}" x1="{x:.1f}" y1="{yy}" x2="{x + aw:.1f}" y2="{yy}"/>')
+    callout(3, 180, sx1)
+
+    # 4 key/value groups: one bar under every two heads
+    ky, kh = 216.5, 7
+    for g in range(4):
+        x = sx0 + g * 2 * (aw + gap)
+        cls = "mgd-kv mgd-kv-on" if g == 3 else "mgd-kv"
+        kw = 2 * aw + gap
+        p.append(
+            f'<rect class="{cls}" x="{x:.1f}" y="{ky}" width="{kw:.1f}" height="{kh}" rx="1.5"/>'
+        )
+    callout(4, ky + kh / 2, sx1)
+    slab(234, 5, "mgd-norm")
+
+    # 5 the MLP block and 6 one neuron of it
+    my, cols, rows, cs, pitch_y = 266, 16, 4, 10, 14
+    pitch_x = (sx1 - sx0 - cs) / (cols - 1)
+    for c in range(cols):
+        for rr in range(rows):
+            x = sx0 + c * pitch_x
+            y = my + rr * pitch_y
+            cls = "mgd-unit mgd-on" if c == cols - 1 else "mgd-unit"
+            p.append(
+                f'<rect class="{cls}" x="{x:.1f}" y="{y}" width="{cs}" height="{cs}" rx="1.5"/>'
+            )
+    p.append(f'<path class="mgd-brace" d="M{sx0},{my - 6} H{sx1 + 2}"/>')
+    callout(5, my - 6, sx1 + 2)
+    callout(6, my + 2 * pitch_y + cs / 2, sx1)
+
+    # the layers below, then 7 the embedding
+    for y in (342, 356, 370, 384):
+        slab(y, 9)
+    slab(406, 30, "mgd-block")
+    callout(7, 421, sx1)
+    p.append("</svg>")
+    return "".join(p) + "\n"
+
+
+# ----------------------------------------------------------------------------- code sample
+
+CODE = """from model_garage.surgery import (
+    Experiment, PartRef, SwapEdit, location_shams, noise_shams,
+)
+
+# every head of layer 12, copied from the fine-tune into its base
+heads = [PartRef.head(layer=12, head=h) for h in range(32)]
+swap = SwapEdit(donor, heads, donor_name="MediPhi")
+
+# controls: the same swap elsewhere, and random changes of the same size
+shams = location_shams(donor, target, heads, n=20, seed=0)
+shams += noise_shams(target, swap, n=4, seed=0)
+
+result = Experiment(
+    target, task, name="heads-L12", part="attention_head", operation="swap",
+).run(swap, shams=shams, recompile=True)
+
+result.valid  # False if the swap changed nothing, or changed anything else
+result.save("results/heads_L12.json")
+"""
+
+
+def code_sample() -> str:
+    from pygments import highlight
+    from pygments.formatters import HtmlFormatter
+    from pygments.lexers import PythonLexer
+
+    body = highlight(CODE, PythonLexer(), HtmlFormatter(nowrap=True, classprefix="mgk-"))
+    return f'<pre class="mg-code"><code>{body.rstrip()}</code></pre>\n'
+
+
+# ----------------------------------------------------------------------------- stand-alone copies
+
+# The figures on the site are inline and take their colours from garage.css. A README
+# shows an image, which cannot see that stylesheet, so each figure is also written as a
+# stand-alone SVG with the colours filled in, once per colour scheme. The rules below
+# mirror the .mgc-* and .mgd-* rules in docs/stylesheets/garage.css: change both together.
+ASSETS = "@docs/assets/figures/"
+SCHEMES = {
+    "light": {
+        "raised": "#ffffff",
+        "surface": "#f2f0ea",
+        "border": "#d9d8d4",
+        "border2": "#b9b9b8",
+        "text": "#171a1f",
+        "text2": "#434b57",
+        "text3": "#606a78",
+        "accent": "#c2410c",
+        "accent_ink": "#ffffff",
+        "control": "#8a919c",
+        "bar": "#5a6370",
+    },
+    "dark": {
+        "raised": "#20242b",
+        "surface": "#1b1e24",
+        "border": "#373b42",
+        "border2": "#585c63",
+        "text": "#e9eaec",
+        "text2": "#b4b9c2",
+        "text3": "#8d94a0",
+        "accent": "#f58a4b",
+        "accent_ink": "#14161a",
+        "control": "#7c8491",
+        "bar": "#9aa1ad",
+    },
+}
+SANS = "-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif"
+MONO = "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+STYLE = """
+svg{{font-family:{sans}}}
+.mgc-axis{{stroke:{border2};stroke-width:1}}.mgc-grid{{stroke:{border};stroke-width:1}}
+.mgc-tick{{font-family:{mono};font-size:11px;fill:{text3}}}
+.mgc-label{{font-size:12.5px;fill:{text2}}}.mgc-value{{font-weight:600;fill:{text}}}
+.mgc-control{{fill:{control};stroke:{raised};stroke-width:2;paint-order:stroke}}
+.mgc-treatment{{fill:{accent};stroke:{raised};stroke-width:2;paint-order:stroke}}
+path.mgc-treatment{{stroke:none}}
+.mgc-reference{{fill:{raised};stroke:{text};stroke-width:2}}.mgc-bar{{fill:{bar}}}
+.mgc-bracket,.mgc-leader{{fill:none;stroke:{text3};stroke-width:1}}.mgc-hit{{fill:none}}
+.mgd-slab{{fill:{surface};stroke:{border2};stroke-width:1}}.mgd-norm{{fill:{border}}}
+.mgd-block{{fill:{surface};stroke:{text2};stroke-width:1.2}}
+.mgd-frame{{fill:none;stroke:{text};stroke-width:1.4}}
+.mgd-cell,.mgd-unit{{fill:{raised};stroke:{text2};stroke-width:1}}
+.mgd-kv{{fill:{surface};stroke:{text2};stroke-width:1}}
+.mgd-on,.mgd-kv-on{{fill:{accent};stroke:{accent}}}
+.mgd-rule{{stroke:{border2};stroke-width:1}}.mgd-rule-on{{stroke:{accent_ink};opacity:.55}}
+.mgd-brace{{fill:none;stroke:{text2};stroke-width:1}}
+.mgd-leader{{fill:none;stroke:{text3};stroke-width:1}}.mgd-dot{{fill:{text}}}
+.mgd-num{{fill:{raised};stroke:{text};stroke-width:1.2}}
+.mgd-numt{{font-family:{mono};font-size:11px;font-weight:500;fill:{text}}}
+.mgd-name{{font-size:14px;font-weight:500;fill:{text}}}
+.mgd-ref{{font-family:{mono};font-size:11.5px;fill:{text3}}}
+.mgd-tag{{font-family:{mono};font-size:9.5px;letter-spacing:.08em;fill:{text3}}}
+"""
+
+
+def standalone(svg: str, scheme: str) -> str:
+    """The same figure as a self-contained SVG file, on a plate of the scheme's surface."""
+    colours = SCHEMES[scheme]
+    style = STYLE.format(sans=SANS, mono=MONO, **colours).replace("\n", "")
+    head, rest = svg.split(">", 1)
+    box = head.split('viewBox="')[1].split('"')[0].split()
+    w, h = float(box[2]), float(box[3])
+    pad = 16
+    head = head.replace(
+        f'viewBox="{" ".join(box)}"',
+        f'viewBox="{-pad} {-pad} {w + 2 * pad:g} {h + 2 * pad:g}" width="{w + 2 * pad:g}"',
+    )
+    plate = (
+        f'<rect x="{-pad}" y="{-pad}" width="{w + 2 * pad:g}" height="{h + 2 * pad:g}" rx="6" '
+        f'fill="{colours["raised"]}" stroke="{colours["border"]}"/>'
+    )
+    return f"{head}><style>{style}</style>{plate}{rest}\n"
+
+
+# ----------------------------------------------------------------------------- build
+
+
+def stand_out_text(n: int) -> str:
+    if n == 0:
+        return "None stands out"
+    return "One stands out" if n == 1 else f"{n} stand out"
+
+
+def build() -> dict[str, str]:
+    s1 = load("phi35-mediphi-head-swap/data/analysis.json")
+    s2 = load("gemma-270m-layer9-swaps/data/summary.json")
+    models = load("selfcheck/data/models.json")["models"]
+    out: dict[str, str] = {}
+
+    # --- figure: most-changed heads against random sets
+    hs = s1["head_sets"]["256"]
+    rnd = s1["random_sets_256"]
+    svg = strip_plot(
+        controls=rnd,
+        control_tips=[
+            (pct(v), f"Random set of 256 heads, number {i + 1} of {len(rnd)}")
+            for i, v in enumerate(rnd)
+        ],
+        highlights=[
+            {
+                "value": hs["most_changed"],
+                "kind": "treatment",
+                "label": "256 most-changed heads",
+                "value_text": pct(hs["most_changed"]),
+                "tip_value": pct(hs["most_changed"]),
+                "tip_label": (
+                    f"The 256 heads the fine-tune changed most, 95% CI "
+                    f"{pct(hs['most_changed_ci95'][0])} to {pct(hs['most_changed_ci95'][1])}"
+                ),
+            },
+            {
+                "value": hs["least_changed"],
+                "kind": "reference",
+                "r": 5.5,
+                "label": "256 least-changed heads",
+                "value_text": pct(hs["least_changed"]),
+                "tip_value": pct(hs["least_changed"]),
+                "tip_label": "The 256 heads the fine-tune changed least",
+            },
+        ],
+        domain=(0.0, 0.5),
+        ticks=[0, 0.1, 0.2, 0.3, 0.4, 0.5],
+        tick_fmt=lambda t: f"{int(round(t * 100))}%",
+        cloud_label=f"{len(rnd)} random sets of 256 heads: {pct(min(rnd))} to {pct(max(rnd))}",
+        title="Share of the gap to the fine-tune closed by sets of 256 heads",
+    )
+    rows = [["256 most-changed heads", pct(hs["most_changed"])]]
+    rows += [[f"Random set {i + 1}", pct(v)] for i, v in enumerate(rnd)]
+    rows += [["256 least-changed heads", pct(hs["least_changed"])]]
+    svgs = {"head-sets": svg}
+    out["figures/fig_head_sets.html"] = figure(
+        "fig-head-sets",
+        svg,
+        "Share of the gap between Phi-3.5-mini and its fine-tune MediPhi that is closed by "
+        "copying 256 of the fine-tune's 1,024 attention heads into the base. "
+        f"{s1['n_items']} medical questions from three sources.",
+        table(["Heads copied", "Share of the gap closed"], rows),
+    )
+
+    # --- figure: layer profile
+    lp = s1["layer_profile"]
+    svgs["layers"] = layer_chart(lp, "Share of the gap closed by the 32 heads of each layer")
+    out["figures/fig_layers.html"] = figure(
+        "fig-layers",
+        svgs["layers"],
+        "Share of the same gap closed by copying the 32 heads of one layer at a time. "
+        "The highlighted layer is the only one that stands out from the other 31 at p ≤ 0.05.",
+        table(
+            ["Layer", "Share", "95% CI", "p against the other layers"],
+            [
+                [
+                    str(p["layer"]),
+                    pct(p["share"]),
+                    f"{pct(p['ci95'][0])} to {pct(p['ci95'][1])}",
+                    pval(p["p_vs_other_layers"]),
+                ]
+                for p in lp
+            ],
+        ),
+    )
+
+    # --- figure: a swap inside the range of its shams
+    mlp = s2["parts"]["mlp_block"]["by_source"]["arc_easy"]
+    shams = mlp["sham_effects"]
+    svg = strip_plot(
+        controls=shams,
+        control_tips=[
+            (signed(v), f"Sham edit {i + 1} of {len(shams)}") for i, v in enumerate(shams)
+        ],
+        highlights=[
+            {
+                "value": mlp["effect"],
+                "kind": "treatment",
+                "label": "The swap",
+                "value_text": signed(mlp["effect"]),
+                "tip_value": signed(mlp["effect"]),
+                "tip_label": (
+                    f"The fine-tune's layer-9 MLP block copied into the base, 95% CI "
+                    f"{signed(mlp['ci95'][0])} to {signed(mlp['ci95'][1])}"
+                ),
+            }
+        ],
+        domain=(-0.15, 0.08),
+        ticks=[-0.15, -0.10, -0.05, 0.0, 0.05],
+        tick_fmt=lambda t: signed(t, 2) if abs(t) > 1e-9 else "0",
+        cloud_label=f"{len(shams)} sham edits: {signed(min(shams))} to {signed(max(shams))}",
+        zero_label="no change",
+        title="Effect of one MLP swap against the same edit made at random",
+    )
+    svgs["sham-cloud"] = svg
+    out["figures/fig_sham_cloud.html"] = figure(
+        "fig-sham-cloud",
+        svg,
+        "Change in score when the layer-9 MLP block of gemma-3-270m-it is copied into "
+        f"gemma-3-270m, on {mlp['n_items']} ARC-Easy questions. Grey: the same kind of edit "
+        "at other layers, and random changes of the same size at layer 9.",
+        table(
+            ["Edit", "Change in score"],
+            [["The swap (layer 9)", signed(mlp["effect"])]]
+            + [[f"Sham edit {i + 1}", signed(v)] for i, v in enumerate(shams)],
+        ),
+    )
+
+    out["figures/parts_diagram.html"] = parts_diagram()
+    out["figures/code_sample.html"] = code_sample()
+    svgs["parts"] = out["figures/parts_diagram.html"].strip()
+    for name, body in svgs.items():
+        for scheme in SCHEMES:
+            out[f"{ASSETS}{name}-{scheme}.svg"] = standalone(body, scheme)
+
+    # --- numbers used in the page copy, all as ready-made strings
+    parts = s1["parts"]
+    layouts = sorted({m["layout"]["style"] for m in models})
+    swaps = []
+    labels = {
+        "attention_layer": "Attention layer",
+        "mlp_block": "MLP block",
+        "layer": "Whole layer",
+        "attention_head": "One attention head",
+        "output_head": "Output head",
+    }
+    for key, label in labels.items():
+        row = {"part": label, "n_shams": str(s2["parts"][key]["n_shams"])}
+        for src in ("arc_easy", "hellaswag"):
+            v = s2["parts"][key]["by_source"][src]
+            row[src] = {
+                "effect": signed(v["effect"]),
+                "p_base": pval(v["p_vs_baseline"]),
+                "p_shams": pval(v["p_vs_shams"]),
+                "looks_significant": v["p_vs_baseline"] <= 0.05,
+                "stands_out": v["p_vs_shams"] <= 0.05,
+            }
+        swaps.append(row)
+    s2_items = sum(v["n_items"] for v in s2["parts"]["mlp_block"]["by_source"].values())
+    n_shams = [part["n_shams"] for part in s2["parts"].values()]
+    data = {
+        "s1": {
+            "n_items": f"{s1['n_items']:,}",
+            "n_edits": str(s1["n_arms"] + 7),
+            "n_swaps": str(s1["n_arms"]),
+            "gap": f"{s1['gap_nats_per_token']:.3f}",
+            "layers_all": pct(parts["layers_all"]["share"]),
+            "attn_all": pct(parts["attn_all"]["share"]),
+            "mlp_all": pct(parts["mlp_all"]["share"]),
+            "ends": pct(parts["ends"]["share"]),
+            "top256": pct(hs["most_changed"]),
+            "bottom256": pct(hs["least_changed"]),
+            "rand256_min": pct(hs["random_min"]),
+            "rand256_max": pct(hs["random_max"]),
+            "rand256_mean": pct(hs["random_mean"]),
+            "rand256_n": str(hs["random_draws"]),
+            "top256_p": pval(hs["most_changed_p_vs_random"]),
+            "sum_parts": pct(s1["additivity"]["sum"], 0),
+            "acc_base": pct(s1["mcq"]["full"]["accuracy_baseline"]),
+            "acc_donor": pct(s1["mcq"]["full"]["accuracy_treatment"]),
+            "best_layer": str(max(lp, key=lambda p: p["share"])["layer"]),
+            "best_layer_share": pct(max(lp, key=lambda p: p["share"])["share"]),
+        },
+        "s2": {
+            "n_items": f"{mlp['n_items']:,}",
+            "mlp_effect": signed(mlp["effect"]),
+            "mlp_p_base": pval(mlp["p_vs_baseline"]),
+            "mlp_p_shams": pval(mlp["p_vs_shams"]),
+            "mlp_n_shams": str(len(shams)),
+            "swaps": swaps,
+            "n_look_significant": str(sum(r["arc_easy"]["looks_significant"] for r in swaps)),
+            "n_stand_out_text": stand_out_text(
+                sum(r["arc_easy"]["stands_out"] and r["hellaswag"]["stands_out"] for r in swaps)
+            ),
+            "n_items_total": f"{s2_items:,}",
+            "sham_range": f"{min(n_shams)} to {max(n_shams)}",
+        },
+        "models": [
+            {
+                "name": m["model"],
+                "layout": m["layout"]["style"],
+                "layers": str(m["layout"]["n_layers"]),
+                "heads": str(m["layout"]["n_heads"]),
+                "kv": (
+                    "one per head"
+                    if m["layout"]["n_kv_heads"] == m["layout"]["n_heads"]
+                    else f"{m['layout']['n_kv_heads']} shared by {m['layout']['n_heads']} heads"
+                ),
+                "params": (
+                    f"{m['n_parameters'] / 1e9:.1f}B"
+                    if m["n_parameters"] >= 1e9
+                    else f"{round(m['n_parameters'] / 1e6):,}M"
+                ),
+                "passed": m["passed"],
+            }
+            for m in models
+        ],
+        "n_questions": f"{s1['n_items'] + s2_items:,}",
+        "n_models": str(sum(m["passed"] for m in models)),
+        "n_layouts": str(len(layouts)),
+    }
+    out["garage_data.html"] = (
+        "{#- GENERATED by scripts/build_site_figures.py. Do not edit. -#}\n"
+        + "".join(f"{{%- set {k} = {v!r} -%}}\n" for k, v in data.items())
+    )
+    return out
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--check", action="store_true", help="exit 1 if a partial is out of date")
+    args = ap.parse_args()
+    stale = []
+    for rel, text in build().items():
+        path = ROOT / rel[1:] if rel.startswith("@") else OUT / rel
+        if args.check:
+            if not path.exists() or path.read_text() != text:
+                stale.append(rel)
+            continue
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+        print(f"wrote {path.relative_to(ROOT)}")
+    if stale:
+        print("out of date: " + ", ".join(stale), file=sys.stderr)
+        print("run: python scripts/build_site_figures.py", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
