@@ -4,7 +4,6 @@ Tensor Utilities - Shape manipulation and device handling.
 Like the air compressor - provides pressure (compute) to all tools.
 """
 
-
 import torch
 
 
@@ -48,13 +47,16 @@ class TensorUtils:
             if current[1] < target[1]:
                 # Pad
                 padding = torch.zeros(
-                    current[0], target[1] - current[1], *current[2:],
-                    device=tensor.device, dtype=tensor.dtype
+                    current[0],
+                    target[1] - current[1],
+                    *current[2:],
+                    device=tensor.device,
+                    dtype=tensor.dtype,
                 )
                 tensor = torch.cat([tensor, padding], dim=1)
             else:
                 # Truncate
-                tensor = tensor[:, :target[1]]
+                tensor = tensor[:, : target[1]]
 
         return tensor
 
@@ -117,11 +119,14 @@ class Projector:
 
     def save(self, path: str):
         """Save projector weights."""
-        torch.save({
-            "weights": self.projection.state_dict(),
-            "from_dim": self.from_dim,
-            "to_dim": self.to_dim,
-        }, path)
+        torch.save(
+            {
+                "weights": self.projection.state_dict(),
+                "from_dim": self.from_dim,
+                "to_dim": self.to_dim,
+            },
+            path,
+        )
 
     @classmethod
     def load(cls, path: str, device: str = "cpu") -> "Projector":

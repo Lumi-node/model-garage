@@ -15,6 +15,7 @@ import torch.nn as nn
 @dataclass
 class HookHandle:
     """Wrapper for a registered hook."""
+
     name: str
     layer_name: str
     hook_type: str  # "forward", "backward", "forward_pre"
@@ -43,10 +44,7 @@ class HookManager:
         self._captured_data: dict[str, Any] = {}
 
     def register_forward_hook(
-        self,
-        layer_name: str,
-        hook_fn: Callable,
-        hook_name: str | None = None
+        self, layer_name: str, hook_fn: Callable, hook_name: str | None = None
     ) -> str:
         """
         Register a forward hook on a named layer.
@@ -64,6 +62,7 @@ class HookManager:
 
         if self.debug:
             original_fn = hook_fn
+
             def hook_fn(module, input, output):
                 print(f"[Hook] {hook_name} triggered on {layer_name}")
                 return original_fn(module, input, output)
@@ -71,10 +70,7 @@ class HookManager:
         handle = layer.register_forward_hook(hook_fn)
 
         self.hooks[hook_name] = HookHandle(
-            name=hook_name,
-            layer_name=layer_name,
-            hook_type="forward",
-            handle=handle
+            name=hook_name, layer_name=layer_name, hook_type="forward", handle=handle
         )
 
         return hook_name
@@ -84,7 +80,7 @@ class HookManager:
         layer_name: str,
         hook_name: str | None = None,
         capture_input: bool = False,
-        capture_output: bool = True
+        capture_output: bool = True,
     ) -> str:
         """
         Register a hook that captures activations without modifying them.
@@ -96,9 +92,17 @@ class HookManager:
         def capture_fn(module, input, output):
             data = {}
             if capture_input:
-                data["input"] = input[0].detach().clone() if isinstance(input, tuple) else input.detach().clone()
+                data["input"] = (
+                    input[0].detach().clone()
+                    if isinstance(input, tuple)
+                    else input.detach().clone()
+                )
             if capture_output:
-                data["output"] = output[0].detach().clone() if isinstance(output, tuple) else output.detach().clone()
+                data["output"] = (
+                    output[0].detach().clone()
+                    if isinstance(output, tuple)
+                    else output.detach().clone()
+                )
             self._captured_data[hook_name] = data
             return None  # Don't modify
 
@@ -108,7 +112,7 @@ class HookManager:
         self,
         layer_name: str,
         injection_fn: Callable[[torch.Tensor], torch.Tensor],
-        hook_name: str | None = None
+        hook_name: str | None = None,
     ) -> str:
         """
         Register a hook that modifies layer output.

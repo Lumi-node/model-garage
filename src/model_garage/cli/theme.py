@@ -4,21 +4,23 @@ from rich.console import Console
 from rich.table import Table
 from rich.theme import Theme
 
-GARAGE_THEME = Theme({
-    "info": "cyan",
-    "success": "green",
-    "warning": "yellow",
-    "error": "red bold",
-    "highlight": "bold magenta",
-    "dim": "dim white",
-    "part.attention": "bold cyan",
-    "part.ffn": "bold green",
-    "part.embedding": "bold yellow",
-    "part.norm": "dim cyan",
-    "part.head": "bold magenta",
-    "model": "bold white",
-    "layer": "blue",
-})
+GARAGE_THEME = Theme(
+    {
+        "info": "cyan",
+        "success": "green",
+        "warning": "yellow",
+        "error": "red bold",
+        "highlight": "bold magenta",
+        "dim": "dim white",
+        "part.attention": "bold cyan",
+        "part.ffn": "bold green",
+        "part.embedding": "bold yellow",
+        "part.norm": "dim cyan",
+        "part.head": "bold magenta",
+        "model": "bold white",
+        "layer": "blue",
+    }
+)
 
 console = Console(theme=GARAGE_THEME)
 
@@ -91,7 +93,9 @@ def print_parts_table(parts: dict, title: str = "Components"):
     }
 
     for name, part in parts.items():
-        part_type = part.part_type.value if hasattr(part.part_type, "value") else str(part.part_type)
+        part_type = (
+            part.part_type.value if hasattr(part.part_type, "value") else str(part.part_type)
+        )
         style = type_styles.get(part_type, "white")
         layer = str(part.layer_idx) if part.layer_idx is not None else "-"
         dims = f"{part.input_dim} -> {part.output_dim}"

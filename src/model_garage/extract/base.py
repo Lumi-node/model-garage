@@ -10,6 +10,7 @@ from typing import Any
 
 logger = logging.getLogger(__name__)
 
+
 class BaseExtractor(ABC):
     """
     Base class for model component extractors.
@@ -86,4 +87,6 @@ class BaseExtractor(ABC):
 
     def __repr__(self) -> str:
         """Detailed string representation of the extractor."""
-        return f"{self.__class__.__name__}(model_name={self.model_name}, cache_dir={self.cache_dir})"
+        return (
+            f"{self.__class__.__name__}(model_name={self.model_name}, cache_dir={self.cache_dir})"
+        )

@@ -60,7 +60,7 @@ class BaseModelBuilder(ABC):
             if name not in self.components:
                 errors.append(f"Component {name} in execution order doesn't exist")
 
-        for (source, target) in self.adapters:
+        for source, target in self.adapters:
             if source not in self.components:
                 errors.append(f"Source component {source} for adapter doesn't exist")
             if target not in self.components:

@@ -46,10 +46,7 @@ class DeviceManager:
 
     def to_dict(self, d: dict) -> dict:
         """Move all tensors in a dict to managed device."""
-        return {
-            k: self.to(v) if isinstance(v, torch.Tensor) else v
-            for k, v in d.items()
-        }
+        return {k: self.to(v) if isinstance(v, torch.Tensor) else v for k, v in d.items()}
 
     @contextmanager
     def scope(self):

@@ -40,11 +40,7 @@ class ModelLoader:
         self.device = device
 
     def load(
-        self,
-        model_id: str,
-        load_tokenizer: bool = True,
-        dtype: torch.dtype | None = None,
-        **kwargs
+        self, model_id: str, load_tokenizer: bool = True, dtype: torch.dtype | None = None, **kwargs
     ) -> tuple[Any, Any | None, dict[str, Any]]:
         """
         Load a model and optionally its tokenizer.
@@ -105,12 +101,16 @@ class ModelLoader:
 
         info = {
             "model_id": model_id,
-            "architecture": config.architectures[0] if hasattr(config, "architectures") and config.architectures else "unknown",
+            "architecture": config.architectures[0]
+            if hasattr(config, "architectures") and config.architectures
+            else "unknown",
             "hidden_size": getattr(config, "hidden_size", getattr(config, "n_embd", None)),
             "num_layers": getattr(config, "num_hidden_layers", getattr(config, "n_layer", None)),
             "num_heads": getattr(config, "num_attention_heads", getattr(config, "n_head", None)),
             "vocab_size": config.vocab_size,
-            "max_position": getattr(config, "max_position_embeddings", getattr(config, "n_positions", None)),
+            "max_position": getattr(
+                config, "max_position_embeddings", getattr(config, "n_positions", None)
+            ),
             "device": str(next(model.parameters()).device),
             "dtype": str(next(model.parameters()).dtype),
             "total_params": sum(p.numel() for p in model.parameters()),
@@ -126,7 +126,11 @@ class ModelLoader:
         Returns dict mapping generic names to model-specific paths.
         """
         config = model.config
-        arch = config.architectures[0] if hasattr(config, "architectures") and config.architectures else ""
+        arch = (
+            config.architectures[0]
+            if hasattr(config, "architectures") and config.architectures
+            else ""
+        )
 
         if "GPT2" in arch:
             n_layers = config.n_layer

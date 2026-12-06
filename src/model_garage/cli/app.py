@@ -1,6 +1,5 @@
 """Model Garage CLI - component-level neural network surgery."""
 
-
 import typer
 
 app = typer.Typer(
@@ -131,7 +130,9 @@ def analyze(
         if data and "output" in data:
             stats = TensorUtils.stats(data["output"])
             label = ln.split(".")[-1] if "." in ln else ln
-            table.add_row(label, f"{stats['mean']:.4f}", f"{stats['std']:.4f}", f"{stats['sparsity']:.2%}")
+            table.add_row(
+                label, f"{stats['mean']:.4f}", f"{stats['std']:.4f}", f"{stats['sparsity']:.2%}"
+            )
 
     hook_mgr.remove_all()
     console.print(table)

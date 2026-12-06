@@ -32,6 +32,7 @@ import torch.nn as nn
 
 class ModelFamily(Enum):
     """Supported model architecture families."""
+
     GPT2 = "gpt2"
     LLAMA = "llama"
     MISTRAL = "mistral"
@@ -44,29 +45,31 @@ class ModelFamily(Enum):
 
 class PartType(Enum):
     """Standard rust bucket part types."""
-    EMBEDDING = "embedding"           # Token + position embeddings
-    ATTENTION = "attention"           # Self-attention block
-    FFN = "ffn"                       # Feed-forward network
-    LAYER_NORM = "layer_norm"         # Normalization layer
-    OUTPUT_HEAD = "output_head"       # Final projection to vocab
-    ROTARY_EMB = "rotary_emb"         # RoPE embeddings (modern models)
-    GATE = "gate"                     # MoE gating (Mixtral, etc.)
-    FULL_LAYER = "full_layer"         # Complete transformer layer
-    VISION_ENCODER = "vision_encoder" # Vision tower (SigLIP, etc.)
-    AUDIO_ENCODER = "audio_encoder"   # Audio tower (USM, etc.)
-    EXPERT = "expert"                 # Individual MoE expert
+
+    EMBEDDING = "embedding"  # Token + position embeddings
+    ATTENTION = "attention"  # Self-attention block
+    FFN = "ffn"  # Feed-forward network
+    LAYER_NORM = "layer_norm"  # Normalization layer
+    OUTPUT_HEAD = "output_head"  # Final projection to vocab
+    ROTARY_EMB = "rotary_emb"  # RoPE embeddings (modern models)
+    GATE = "gate"  # MoE gating (Mixtral, etc.)
+    FULL_LAYER = "full_layer"  # Complete transformer layer
+    VISION_ENCODER = "vision_encoder"  # Vision tower (SigLIP, etc.)
+    AUDIO_ENCODER = "audio_encoder"  # Audio tower (USM, etc.)
+    EXPERT = "expert"  # Individual MoE expert
 
 
 @dataclass
 class PartSpec:
     """Specification for a model part (rust bucket component)."""
+
     part_type: PartType
-    layer_idx: int | None          # None for non-layer parts (embedding, output)
-    module_path: str                  # Path in model (e.g., "transformer.h.0.attn")
+    layer_idx: int | None  # None for non-layer parts (embedding, output)
+    module_path: str  # Path in model (e.g., "transformer.h.0.attn")
     input_dim: int
     output_dim: int
-    num_heads: int | None = None   # For attention
-    head_dim: int | None = None    # For attention
+    num_heads: int | None = None  # For attention
+    head_dim: int | None = None  # For attention
     intermediate_dim: int | None = None  # For FFN
     extra_info: dict[str, Any] = field(default_factory=dict)
 
@@ -74,7 +77,8 @@ class PartSpec:
 @dataclass
 class ModelSpec:
     """Full specification of a decomposed model."""
-    model_id: str                     # HuggingFace model ID
+
+    model_id: str  # HuggingFace model ID
     family: ModelFamily
     hidden_dim: int
     num_layers: int
@@ -132,8 +136,9 @@ class GPT2Decomposer(ModelDecomposer):
 
     def detect(self, model: nn.Module, model_id: str) -> bool:
         return (
-            "gpt2" in model_id.lower() or
-            hasattr(model, "transformer") and hasattr(model.transformer, "h")
+            "gpt2" in model_id.lower()
+            or hasattr(model, "transformer")
+            and hasattr(model.transformer, "h")
         )
 
     def decompose(self, model: nn.Module, model_id: str) -> ModelSpec:
@@ -254,8 +259,9 @@ class LlamaDecomposer(ModelDecomposer):
 
     def detect(self, model: nn.Module, model_id: str) -> bool:
         return (
-            "llama" in model_id.lower() or
-            hasattr(model, "model") and hasattr(model.model, "layers")
+            "llama" in model_id.lower()
+            or hasattr(model, "model")
+            and hasattr(model.model, "layers")
         )
 
     def decompose(self, model: nn.Module, model_id: str) -> ModelSpec:
@@ -272,7 +278,7 @@ class LlamaDecomposer(ModelDecomposer):
             extra_info={
                 "num_kv_heads": getattr(config, "num_key_value_heads", config.num_attention_heads),
                 "rope_theta": getattr(config, "rope_theta", 10000.0),
-            }
+            },
         )
 
         # Embedding
@@ -298,8 +304,10 @@ class LlamaDecomposer(ModelDecomposer):
                 num_heads=config.num_attention_heads,
                 head_dim=head_dim,
                 extra_info={
-                    "num_kv_heads": getattr(config, "num_key_value_heads", config.num_attention_heads),
-                }
+                    "num_kv_heads": getattr(
+                        config, "num_key_value_heads", config.num_attention_heads
+                    ),
+                },
             )
 
             # FFN (SwiGLU in Llama)
@@ -311,7 +319,7 @@ class LlamaDecomposer(ModelDecomposer):
                 input_dim=config.hidden_size,
                 output_dim=config.hidden_size,
                 intermediate_dim=intermediate_size,
-                extra_info={"activation": "silu"}
+                extra_info={"activation": "silu"},
             )
 
             # RMSNorm layers
@@ -321,7 +329,7 @@ class LlamaDecomposer(ModelDecomposer):
                 module_path=f"model.layers.{i}.input_layernorm",
                 input_dim=config.hidden_size,
                 output_dim=config.hidden_size,
-                extra_info={"type": "rmsnorm"}
+                extra_info={"type": "rmsnorm"},
             )
 
             spec.parts[f"post_attention_layernorm_{i}"] = PartSpec(
@@ -330,7 +338,7 @@ class LlamaDecomposer(ModelDecomposer):
                 module_path=f"model.layers.{i}.post_attention_layernorm",
                 input_dim=config.hidden_size,
                 output_dim=config.hidden_size,
-                extra_info={"type": "rmsnorm"}
+                extra_info={"type": "rmsnorm"},
             )
 
             # Full layer
@@ -351,7 +359,7 @@ class LlamaDecomposer(ModelDecomposer):
             module_path="model.norm",
             input_dim=config.hidden_size,
             output_dim=config.hidden_size,
-            extra_info={"type": "rmsnorm"}
+            extra_info={"type": "rmsnorm"},
         )
 
         # Output head (lm_head)
@@ -456,7 +464,7 @@ class Gemma4Decomposer(ModelDecomposer):
                 "has_vision": has_vision,
                 "has_audio": has_audio,
                 "rope_theta": getattr(config, "rope_theta", 10000.0),
-            }
+            },
         )
 
         # Embedding
@@ -471,31 +479,35 @@ class Gemma4Decomposer(ModelDecomposer):
         # Vision encoder (if present)
         if has_vision:
             vision_path = "vision_tower" if hasattr(model, "vision_tower") else "vision_encoder"
-            vision_params = sum(
-                p.numel() for p in getattr(model, vision_path).parameters()
-            ) if hasattr(model, vision_path) else 0
+            vision_params = (
+                sum(p.numel() for p in getattr(model, vision_path).parameters())
+                if hasattr(model, vision_path)
+                else 0
+            )
             spec.parts["vision_encoder"] = PartSpec(
                 part_type=PartType.VISION_ENCODER,
                 layer_idx=None,
                 module_path=vision_path,
                 input_dim=0,
                 output_dim=hidden_size,
-                extra_info={"total_params": vision_params}
+                extra_info={"total_params": vision_params},
             )
 
         # Audio encoder (if present)
         if has_audio:
             audio_path = "audio_tower" if hasattr(model, "audio_tower") else "audio_encoder"
-            audio_params = sum(
-                p.numel() for p in getattr(model, audio_path).parameters()
-            ) if hasattr(model, audio_path) else 0
+            audio_params = (
+                sum(p.numel() for p in getattr(model, audio_path).parameters())
+                if hasattr(model, audio_path)
+                else 0
+            )
             spec.parts["audio_encoder"] = PartSpec(
                 part_type=PartType.AUDIO_ENCODER,
                 layer_idx=None,
                 module_path=audio_path,
                 input_dim=0,
                 output_dim=hidden_size,
-                extra_info={"total_params": audio_params}
+                extra_info={"total_params": audio_params},
             )
 
         # Transformer layers
@@ -512,10 +524,8 @@ class Gemma4Decomposer(ModelDecomposer):
                 num_heads=num_heads,
                 head_dim=head_dim,
                 extra_info={
-                    "num_kv_heads": getattr(
-                        config, "num_key_value_heads", num_heads
-                    ),
-                }
+                    "num_kv_heads": getattr(config, "num_key_value_heads", num_heads),
+                },
             )
 
             # FFN — MoE or Dense
@@ -530,7 +540,7 @@ class Gemma4Decomposer(ModelDecomposer):
                     extra_info={
                         "num_experts": num_experts,
                         "top_k": num_experts_per_tok,
-                    }
+                    },
                 )
                 # Individual experts
                 intermediate_size = getattr(config, "intermediate_size", hidden_size * 4)
@@ -542,7 +552,7 @@ class Gemma4Decomposer(ModelDecomposer):
                         input_dim=hidden_size,
                         output_dim=hidden_size,
                         intermediate_dim=intermediate_size,
-                        extra_info={"expert_idx": e}
+                        extra_info={"expert_idx": e},
                     )
             else:
                 # Dense FFN
@@ -554,7 +564,7 @@ class Gemma4Decomposer(ModelDecomposer):
                     input_dim=hidden_size,
                     output_dim=hidden_size,
                     intermediate_dim=intermediate_size,
-                    extra_info={"activation": "gelu"}
+                    extra_info={"activation": "gelu"},
                 )
 
             # RMSNorm layers
@@ -564,7 +574,7 @@ class Gemma4Decomposer(ModelDecomposer):
                 module_path=f"model.layers.{i}.input_layernorm",
                 input_dim=hidden_size,
                 output_dim=hidden_size,
-                extra_info={"type": "rmsnorm"}
+                extra_info={"type": "rmsnorm"},
             )
 
             spec.parts[f"post_attention_layernorm_{i}"] = PartSpec(
@@ -573,7 +583,7 @@ class Gemma4Decomposer(ModelDecomposer):
                 module_path=f"model.layers.{i}.post_attention_layernorm",
                 input_dim=hidden_size,
                 output_dim=hidden_size,
-                extra_info={"type": "rmsnorm"}
+                extra_info={"type": "rmsnorm"},
             )
 
             # Full layer
@@ -594,7 +604,7 @@ class Gemma4Decomposer(ModelDecomposer):
             module_path="model.norm",
             input_dim=hidden_size,
             output_dim=hidden_size,
-            extra_info={"type": "rmsnorm"}
+            extra_info={"type": "rmsnorm"},
         )
 
         # Output head
@@ -666,7 +676,9 @@ class PhiDecomposer(ModelDecomposer):
             layers_attr = "h"
 
         # Embedding
-        embed_path = f"{base_path}.embed_tokens" if hasattr(model, "model") else f"{base_path}.embd.wte"
+        embed_path = (
+            f"{base_path}.embed_tokens" if hasattr(model, "model") else f"{base_path}.embd.wte"
+        )
         spec.parts["embedding"] = PartSpec(
             part_type=PartType.EMBEDDING,
             layer_idx=None,
@@ -895,7 +907,7 @@ class ModelRegistry:
                     "extra_info": part.extra_info,
                 }
                 for name, part in spec.parts.items()
-            }
+            },
         }
 
         with open(path, "w") as f:
@@ -941,7 +953,9 @@ class ModelRegistry:
 
 
 # Convenience function for quick registration
-def register_model(model_id: str, model: nn.Module, registry: ModelRegistry | None = None) -> ModelSpec:
+def register_model(
+    model_id: str, model: nn.Module, registry: ModelRegistry | None = None
+) -> ModelSpec:
     """Quick registration of a model."""
     if registry is None:
         registry = ModelRegistry()

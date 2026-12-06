@@ -4,7 +4,6 @@ Debate Chamber - Self-debate injection between layers.
 Like a dual exhaust system - two paths that merge for better performance.
 """
 
-
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -22,7 +21,7 @@ class DebateChamber(nn.Module):
         hidden_dim: int,
         divergence_method: str = "dropout",
         reconciliation_method: str = "average",
-        divergence_strength: float = 0.1
+        divergence_strength: float = 0.1,
     ):
         """
         Initialize debate chamber.
@@ -61,21 +60,18 @@ class DebateChamber(nn.Module):
         if reconciliation_method == "gated":
             self.gate = nn.Linear(hidden_dim * 2, hidden_dim)
 
-    def create_perspectives(
-        self,
-        hidden: torch.Tensor
-    ) -> tuple[torch.Tensor, torch.Tensor]:
+    def create_perspectives(self, hidden: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
         """
         Create two different perspectives of the hidden states.
         """
         if self.divergence_method == "dropout":
             # Different dropout masks
-            mask_a = torch.bernoulli(
-                torch.ones_like(hidden) * (1 - self.divergence_strength)
-            ) / (1 - self.divergence_strength)
-            mask_b = torch.bernoulli(
-                torch.ones_like(hidden) * (1 - self.divergence_strength)
-            ) / (1 - self.divergence_strength)
+            mask_a = torch.bernoulli(torch.ones_like(hidden) * (1 - self.divergence_strength)) / (
+                1 - self.divergence_strength
+            )
+            mask_b = torch.bernoulli(torch.ones_like(hidden) * (1 - self.divergence_strength)) / (
+                1 - self.divergence_strength
+            )
             view_a = hidden * mask_a
             view_b = hidden * mask_b
 
@@ -96,11 +92,7 @@ class DebateChamber(nn.Module):
 
         return view_a, view_b
 
-    def reconcile(
-        self,
-        view_a: torch.Tensor,
-        view_b: torch.Tensor
-    ) -> torch.Tensor:
+    def reconcile(self, view_a: torch.Tensor, view_b: torch.Tensor) -> torch.Tensor:
         """
         Reconcile two perspectives into one.
         """
@@ -139,9 +131,7 @@ class DebateChamber(nn.Module):
 
         # Compute metrics
         with torch.no_grad():
-            cosine_sim = F.cosine_similarity(
-                view_a.flatten(), view_b.flatten(), dim=0
-            ).item()
+            cosine_sim = F.cosine_similarity(view_a.flatten(), view_b.flatten(), dim=0).item()
             l2_diff = (view_a - view_b).norm().item()
 
         info = {
@@ -171,7 +161,7 @@ class SelfDebate:
         divergence_method: str = "dropout",
         reconciliation_method: str = "average",
         divergence_strength: float = 0.1,
-        layer_name_template: str = "transformer.h.{idx}"
+        layer_name_template: str = "transformer.h.{idx}",
     ):
         """
         Initialize self-debate wrapper.
@@ -198,7 +188,7 @@ class SelfDebate:
             hidden_dim=hidden_dim,
             divergence_method=divergence_method,
             reconciliation_method=reconciliation_method,
-            divergence_strength=divergence_strength
+            divergence_strength=divergence_strength,
         ).to(device)
 
         # Hook handle

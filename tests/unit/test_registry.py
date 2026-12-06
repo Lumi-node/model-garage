@@ -1,6 +1,5 @@
 """Tests for model_garage.registry.models."""
 
-
 from model_garage.registry.models import (
     GPT2Decomposer,
     ModelFamily,

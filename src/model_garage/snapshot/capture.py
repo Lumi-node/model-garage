@@ -15,6 +15,7 @@ from model_garage.core.hooks import HookManager
 @dataclass
 class LayerSnapshot:
     """A snapshot of hidden states at a specific layer."""
+
     layer_name: str
     hidden_states: torch.Tensor
     mean_activation: float

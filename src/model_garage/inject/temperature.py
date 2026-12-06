@@ -29,10 +29,7 @@ class TemperatureDebate:
         self.conservative_temp = conservative_temp
         self.exploratory_temp = exploratory_temp
 
-    def get_perspectives(
-        self,
-        logits: torch.Tensor
-    ) -> tuple[torch.Tensor, torch.Tensor]:
+    def get_perspectives(self, logits: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
         """
         Create conservative and exploratory probability distributions.
 
@@ -69,7 +66,7 @@ class RandomSwitchDebate(TemperatureDebate):
         self,
         conservative_temp: float = 0.5,
         exploratory_temp: float = 1.2,
-        wild_probability: float = 0.2
+        wild_probability: float = 0.2,
     ):
         super().__init__(conservative_temp, exploratory_temp)
         self.wild_probability = wild_probability
@@ -113,7 +110,7 @@ class FilteredBlendDebate(TemperatureDebate):
         conservative_temp: float = 0.5,
         exploratory_temp: float = 1.2,
         blend_weight: float = 0.15,
-        min_conservative_prob: float = 0.001
+        min_conservative_prob: float = 0.001,
     ):
         super().__init__(conservative_temp, exploratory_temp)
         self.blend_weight = blend_weight
@@ -158,7 +155,7 @@ class AdaptiveDebate(TemperatureDebate):
         conservative_temp: float = 0.5,
         exploratory_temp: float = 1.2,
         base_wild_prob: float = 0.2,
-        entropy_threshold: float = 2.0
+        entropy_threshold: float = 2.0,
     ):
         super().__init__(conservative_temp, exploratory_temp)
         self.base_wild_prob = base_wild_prob
@@ -202,11 +199,8 @@ class AdaptiveDebate(TemperatureDebate):
 
 # Convenience function for quick use
 
-def debate_sample(
-    logits: torch.Tensor,
-    strategy: str = "random_switch",
-    **kwargs
-) -> torch.Tensor:
+
+def debate_sample(logits: torch.Tensor, strategy: str = "random_switch", **kwargs) -> torch.Tensor:
     """
     Quick helper to apply temperature debate and sample.
 

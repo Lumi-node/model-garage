@@ -36,9 +36,7 @@ class PyTorchModelBuilder(BaseModelBuilder):
         if name in self.components:
             logger.warning(f"Component {name} already exists, overwriting")
         self.components[name] = (component, metadata)
-        logger.info(
-            f"Added {name}: {metadata.get('input_dim')}→{metadata.get('output_dim')}"
-        )
+        logger.info(f"Added {name}: {metadata.get('input_dim')}→{metadata.get('output_dim')}")
 
     def add_adapter(self, source: str, target: str, adapter: Any) -> None:
         """
@@ -91,8 +89,6 @@ class PyTorchModelBuilder(BaseModelBuilder):
         return {
             "name": self.name,
             "components": {n: c[0] for n, c in self.components.items()},
-            "adapters": {
-                f"{s}->{t}": a[0] for (s, t), a in self.adapters.items()
-            },
+            "adapters": {f"{s}->{t}": a[0] for (s, t), a in self.adapters.items()},
             "execution_order": self.architecture.get("execution_order", []),
         }

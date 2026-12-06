@@ -38,7 +38,7 @@ class LayerInjector:
         self,
         layer_name: str,
         injection_fn: Callable[[torch.Tensor], torch.Tensor],
-        name: str | None = None
+        name: str | None = None,
     ) -> str:
         """
         Inject a function after a layer.
@@ -54,9 +54,7 @@ class LayerInjector:
         name = name or f"injection_{len(self.active_injections)}"
 
         hook_name = self.hook_manager.register_injection_hook(
-            layer_name=layer_name,
-            injection_fn=injection_fn,
-            hook_name=name
+            layer_name=layer_name, injection_fn=injection_fn, hook_name=name
         )
 
         self.active_injections.append(hook_name)
@@ -69,9 +67,7 @@ class LayerInjector:
         This should have NO effect on output.
         """
         return self.inject(
-            layer_name=layer_name,
-            injection_fn=lambda x: x,
-            name=f"{layer_name}_identity"
+            layer_name=layer_name, injection_fn=lambda x: x, name=f"{layer_name}_identity"
         )
 
     def inject_scaling(self, layer_name: str, scale: float = 0.9) -> str:
@@ -83,57 +79,40 @@ class LayerInjector:
         return self.inject(
             layer_name=layer_name,
             injection_fn=lambda x: x * scale,
-            name=f"{layer_name}_scale_{scale}"
+            name=f"{layer_name}_scale_{scale}",
         )
 
-    def inject_additive(
-        self,
-        layer_name: str,
-        bias: torch.Tensor | float
-    ) -> str:
+    def inject_additive(self, layer_name: str, bias: torch.Tensor | float) -> str:
         """
         Inject additive bias.
 
         Adds a constant to hidden states.
         """
         return self.inject(
-            layer_name=layer_name,
-            injection_fn=lambda x: x + bias,
-            name=f"{layer_name}_additive"
+            layer_name=layer_name, injection_fn=lambda x: x + bias, name=f"{layer_name}_additive"
         )
 
-    def inject_noise(
-        self,
-        layer_name: str,
-        noise_scale: float = 0.01
-    ) -> str:
+    def inject_noise(self, layer_name: str, noise_scale: float = 0.01) -> str:
         """
         Inject random noise (for exploration/creativity).
         """
+
         def add_noise(x):
             noise = torch.randn_like(x) * noise_scale
             return x + noise
 
         return self.inject(
-            layer_name=layer_name,
-            injection_fn=add_noise,
-            name=f"{layer_name}_noise_{noise_scale}"
+            layer_name=layer_name, injection_fn=add_noise, name=f"{layer_name}_noise_{noise_scale}"
         )
 
-    def inject_custom_layer(
-        self,
-        layer_name: str,
-        custom_module: nn.Module
-    ) -> str:
+    def inject_custom_layer(self, layer_name: str, custom_module: nn.Module) -> str:
         """
         Inject a custom nn.Module.
 
         The module must accept and return tensors of same shape.
         """
         return self.inject(
-            layer_name=layer_name,
-            injection_fn=custom_module.forward,
-            name=f"{layer_name}_custom"
+            layer_name=layer_name, injection_fn=custom_module.forward, name=f"{layer_name}_custom"
         )
 
     def remove(self, name: str):
@@ -159,6 +138,7 @@ class LayerInjector:
 
 
 # Convenience functions
+
 
 def quick_inject(model, layer_idx: int, fn: Callable) -> LayerInjector:
     """

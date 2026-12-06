@@ -32,9 +32,10 @@ logger = logging.getLogger(__name__)
 @dataclass
 class ComponentSpec:
     """Specification for an extractable component."""
+
     name: str
     component_type: str  # attention, ffn, embedding, norm, etc.
-    module_path: str     # Path to module in model (e.g., "model.layers.0.self_attn")
+    module_path: str  # Path to module in model (e.g., "model.layers.0.self_attn")
     input_dim: int
     output_dim: int
     num_heads: int | None = None
@@ -47,13 +48,14 @@ class ComponentSpec:
 @dataclass
 class ExtractedComponent:
     """A component extracted from a model."""
+
     module: nn.Module
     spec: ComponentSpec
     source_model: str
     source_layer: int
     state_dict: dict[str, torch.Tensor]
 
-    def to(self, device: str | torch.device) -> 'ExtractedComponent':
+    def to(self, device: str | torch.device) -> "ExtractedComponent":
         """Move component to device."""
         self.module = self.module.to(device)
         return self
@@ -80,50 +82,50 @@ class PyTorchExtractor:
 
     # Architecture patterns for different model families
     ARCH_PATTERNS = {
-        'llama': {
-            'layers_path': 'model.layers',
-            'attention': 'self_attn',
-            'ffn': 'mlp',
-            'input_norm': 'input_layernorm',
-            'post_attn_norm': 'post_attention_layernorm',
-            'embed': 'model.embed_tokens',
-            'lm_head': 'lm_head',
+        "llama": {
+            "layers_path": "model.layers",
+            "attention": "self_attn",
+            "ffn": "mlp",
+            "input_norm": "input_layernorm",
+            "post_attn_norm": "post_attention_layernorm",
+            "embed": "model.embed_tokens",
+            "lm_head": "lm_head",
         },
-        'mistral': {
-            'layers_path': 'model.layers',
-            'attention': 'self_attn',
-            'ffn': 'mlp',
-            'input_norm': 'input_layernorm',
-            'post_attn_norm': 'post_attention_layernorm',
-            'embed': 'model.embed_tokens',
-            'lm_head': 'lm_head',
+        "mistral": {
+            "layers_path": "model.layers",
+            "attention": "self_attn",
+            "ffn": "mlp",
+            "input_norm": "input_layernorm",
+            "post_attn_norm": "post_attention_layernorm",
+            "embed": "model.embed_tokens",
+            "lm_head": "lm_head",
         },
-        'gpt2': {
-            'layers_path': 'transformer.h',
-            'attention': 'attn',
-            'ffn': 'mlp',
-            'input_norm': 'ln_1',
-            'post_attn_norm': 'ln_2',
-            'embed': 'transformer.wte',
-            'pos_embed': 'transformer.wpe',
-            'lm_head': 'lm_head',
+        "gpt2": {
+            "layers_path": "transformer.h",
+            "attention": "attn",
+            "ffn": "mlp",
+            "input_norm": "ln_1",
+            "post_attn_norm": "ln_2",
+            "embed": "transformer.wte",
+            "pos_embed": "transformer.wpe",
+            "lm_head": "lm_head",
         },
-        'gemma': {
-            'layers_path': 'model.layers',
-            'attention': 'self_attn',
-            'ffn': 'mlp',
-            'input_norm': 'input_layernorm',
-            'post_attn_norm': 'post_attention_layernorm',
-            'embed': 'model.embed_tokens',
-            'lm_head': 'lm_head',
+        "gemma": {
+            "layers_path": "model.layers",
+            "attention": "self_attn",
+            "ffn": "mlp",
+            "input_norm": "input_layernorm",
+            "post_attn_norm": "post_attention_layernorm",
+            "embed": "model.embed_tokens",
+            "lm_head": "lm_head",
         },
-        'bert': {
-            'layers_path': 'encoder.layer',
-            'attention': 'attention',
-            'ffn': 'intermediate',  # BERT has intermediate + output
-            'input_norm': 'attention.output.LayerNorm',
-            'post_attn_norm': 'output.LayerNorm',
-            'embed': 'embeddings',
+        "bert": {
+            "layers_path": "encoder.layer",
+            "attention": "attention",
+            "ffn": "intermediate",  # BERT has intermediate + output
+            "input_norm": "attention.output.LayerNorm",
+            "post_attn_norm": "output.LayerNorm",
+            "embed": "embeddings",
         },
     }
 
@@ -133,7 +135,7 @@ class PyTorchExtractor:
         cache_dir: str | None = None,
         device: str = "auto",
         torch_dtype: torch.dtype | None = None,
-        trust_remote_code: bool = False
+        trust_remote_code: bool = False,
     ):
         """
         Initialize the PyTorch extractor.
@@ -171,46 +173,40 @@ class PyTorchExtractor:
         try:
             from transformers import AutoConfig, AutoModel, AutoModelForCausalLM, AutoTokenizer
         except ImportError:
-            raise ImportError("transformers library required. Install with: pip install transformers")
+            raise ImportError(
+                "transformers library required. Install with: pip install transformers"
+            )
 
         logger.info(f"Loading model: {self.model_name}")
 
         # Load config first to determine architecture
         self.config = AutoConfig.from_pretrained(
-            self.model_name,
-            cache_dir=self.cache_dir,
-            trust_remote_code=self.trust_remote_code
+            self.model_name, cache_dir=self.cache_dir, trust_remote_code=self.trust_remote_code
         )
 
         # Determine architecture type
         self.arch_type = self._detect_architecture()
-        self.arch_pattern = self.ARCH_PATTERNS.get(self.arch_type, self.ARCH_PATTERNS['llama'])
+        self.arch_pattern = self.ARCH_PATTERNS.get(self.arch_type, self.ARCH_PATTERNS["llama"])
 
         logger.info(f"Detected architecture: {self.arch_type}")
 
         # Load model
         load_kwargs = {
-            'cache_dir': self.cache_dir,
-            'trust_remote_code': self.trust_remote_code,
+            "cache_dir": self.cache_dir,
+            "trust_remote_code": self.trust_remote_code,
         }
 
         if self.torch_dtype:
-            load_kwargs['torch_dtype'] = self.torch_dtype
+            load_kwargs["torch_dtype"] = self.torch_dtype
 
         if self.device == "auto":
-            load_kwargs['device_map'] = 'auto'
+            load_kwargs["device_map"] = "auto"
 
         # Try CausalLM first, fall back to base model
         try:
-            self.model = AutoModelForCausalLM.from_pretrained(
-                self.model_name,
-                **load_kwargs
-            )
+            self.model = AutoModelForCausalLM.from_pretrained(self.model_name, **load_kwargs)
         except Exception:
-            self.model = AutoModel.from_pretrained(
-                self.model_name,
-                **load_kwargs
-            )
+            self.model = AutoModel.from_pretrained(self.model_name, **load_kwargs)
 
         if self.device not in ("auto", None) and self.device != "cpu":
             self.model = self.model.to(self.device)
@@ -221,7 +217,7 @@ class PyTorchExtractor:
                 self.tokenizer = AutoTokenizer.from_pretrained(
                     self.model_name,
                     cache_dir=self.cache_dir,
-                    trust_remote_code=self.trust_remote_code
+                    trust_remote_code=self.trust_remote_code,
                 )
             except Exception as e:
                 logger.warning(f"Could not load tokenizer: {e}")
@@ -231,37 +227,37 @@ class PyTorchExtractor:
 
     def _detect_architecture(self) -> str:
         """Detect the model architecture type."""
-        model_type = getattr(self.config, 'model_type', '').lower()
+        model_type = getattr(self.config, "model_type", "").lower()
 
         # Direct matches
-        if 'llama' in model_type:
-            return 'llama'
-        elif 'mistral' in model_type:
-            return 'mistral'
-        elif 'gpt2' in model_type or 'gpt-2' in model_type:
-            return 'gpt2'
-        elif 'gemma' in model_type:
-            return 'gemma'
-        elif 'bert' in model_type:
-            return 'bert'
+        if "llama" in model_type:
+            return "llama"
+        elif "mistral" in model_type:
+            return "mistral"
+        elif "gpt2" in model_type or "gpt-2" in model_type:
+            return "gpt2"
+        elif "gemma" in model_type:
+            return "gemma"
+        elif "bert" in model_type:
+            return "bert"
 
         # Check model name as fallback
         name_lower = self.model_name.lower()
-        for arch in ['llama', 'mistral', 'gpt2', 'gemma', 'bert']:
+        for arch in ["llama", "mistral", "gpt2", "gemma", "bert"]:
             if arch in name_lower:
                 return arch
 
         # Default to llama-like architecture
-        return 'llama'
+        return "llama"
 
     def _get_model_info(self) -> str:
         """Get model information string."""
         info = []
-        if hasattr(self.config, 'hidden_size'):
+        if hasattr(self.config, "hidden_size"):
             info.append(f"hidden_size={self.config.hidden_size}")
-        if hasattr(self.config, 'num_hidden_layers'):
+        if hasattr(self.config, "num_hidden_layers"):
             info.append(f"layers={self.config.num_hidden_layers}")
-        if hasattr(self.config, 'num_attention_heads'):
+        if hasattr(self.config, "num_attention_heads"):
             info.append(f"heads={self.config.num_attention_heads}")
         return ", ".join(info)
 
@@ -271,7 +267,7 @@ class PyTorchExtractor:
             raise RuntimeError("Model not loaded. Call load_model() first.")
 
         module = self.model
-        for part in path.split('.'):
+        for part in path.split("."):
             if part.isdigit():
                 module = module[int(part)]
             elif hasattr(module, part):
@@ -282,7 +278,7 @@ class PyTorchExtractor:
 
     def _get_layers(self) -> nn.ModuleList:
         """Get the transformer layers."""
-        layers_path = self.arch_pattern['layers_path']
+        layers_path = self.arch_pattern["layers_path"]
         return self._get_module_by_path(layers_path)
 
     def list_available_components(self) -> dict[str, ComponentSpec]:
@@ -296,12 +292,12 @@ class PyTorchExtractor:
             self.load_model()
 
         components = {}
-        hidden_size = getattr(self.config, 'hidden_size', 768)
-        num_heads = getattr(self.config, 'num_attention_heads', 12)
+        hidden_size = getattr(self.config, "hidden_size", 768)
+        num_heads = getattr(self.config, "num_attention_heads", 12)
         head_dim = hidden_size // num_heads
-        intermediate_size = getattr(self.config, 'intermediate_size', hidden_size * 4)
-        num_layers = getattr(self.config, 'num_hidden_layers', 12)
-        vocab_size = getattr(self.config, 'vocab_size', 50257)
+        intermediate_size = getattr(self.config, "intermediate_size", hidden_size * 4)
+        num_layers = getattr(self.config, "num_hidden_layers", 12)
+        vocab_size = getattr(self.config, "vocab_size", 50257)
 
         # Per-layer components
         for layer_idx in range(num_layers):
@@ -314,7 +310,7 @@ class PyTorchExtractor:
                 output_dim=hidden_size,
                 num_heads=num_heads,
                 head_dim=head_dim,
-                description=f"Self-attention mechanism from layer {layer_idx}"
+                description=f"Self-attention mechanism from layer {layer_idx}",
             )
 
             # Feed-forward network
@@ -325,7 +321,7 @@ class PyTorchExtractor:
                 input_dim=hidden_size,
                 output_dim=hidden_size,
                 intermediate_dim=intermediate_size,
-                description=f"Feed-forward network from layer {layer_idx}"
+                description=f"Feed-forward network from layer {layer_idx}",
             )
 
             # Layer norms
@@ -335,7 +331,7 @@ class PyTorchExtractor:
                 module_path=f"{self.arch_pattern['layers_path']}.{layer_idx}.{self.arch_pattern['input_norm']}",
                 input_dim=hidden_size,
                 output_dim=hidden_size,
-                description=f"Input layer norm from layer {layer_idx}"
+                description=f"Input layer norm from layer {layer_idx}",
             )
 
             components[f"post_attn_norm.{layer_idx}"] = ComponentSpec(
@@ -344,47 +340,44 @@ class PyTorchExtractor:
                 module_path=f"{self.arch_pattern['layers_path']}.{layer_idx}.{self.arch_pattern['post_attn_norm']}",
                 input_dim=hidden_size,
                 output_dim=hidden_size,
-                description=f"Post-attention layer norm from layer {layer_idx}"
+                description=f"Post-attention layer norm from layer {layer_idx}",
             )
 
         # Global components
         components["embeddings"] = ComponentSpec(
             name="embeddings",
             component_type="embedding",
-            module_path=self.arch_pattern['embed'],
+            module_path=self.arch_pattern["embed"],
             input_dim=vocab_size,
             output_dim=hidden_size,
-            description="Token embeddings"
+            description="Token embeddings",
         )
 
-        if 'lm_head' in self.arch_pattern:
+        if "lm_head" in self.arch_pattern:
             components["lm_head"] = ComponentSpec(
                 name="lm_head",
                 component_type="linear",
-                module_path=self.arch_pattern['lm_head'],
+                module_path=self.arch_pattern["lm_head"],
                 input_dim=hidden_size,
                 output_dim=vocab_size,
-                description="Language model head"
+                description="Language model head",
             )
 
-        if 'pos_embed' in self.arch_pattern:
-            max_pos = getattr(self.config, 'max_position_embeddings', 1024)
+        if "pos_embed" in self.arch_pattern:
+            max_pos = getattr(self.config, "max_position_embeddings", 1024)
             components["position_embeddings"] = ComponentSpec(
                 name="position_embeddings",
                 component_type="embedding",
-                module_path=self.arch_pattern['pos_embed'],
+                module_path=self.arch_pattern["pos_embed"],
                 input_dim=max_pos,
                 output_dim=hidden_size,
-                description="Position embeddings"
+                description="Position embeddings",
             )
 
         return components
 
     def extract_component(
-        self,
-        component_name: str,
-        layer_idx: int | None = None,
-        copy_weights: bool = True
+        self, component_name: str, layer_idx: int | None = None, copy_weights: bool = True
     ) -> ExtractedComponent:
         """
         Extract a component from the model.
@@ -401,7 +394,7 @@ class PyTorchExtractor:
             self.load_model()
 
         # Build full component key
-        if layer_idx is not None and '.' not in component_name:
+        if layer_idx is not None and "." not in component_name:
             full_name = f"{component_name}.{layer_idx}"
         else:
             full_name = component_name
@@ -414,10 +407,7 @@ class PyTorchExtractor:
         components = self.list_available_components()
         if full_name not in components:
             available = [k for k in components.keys() if component_name in k][:5]
-            raise ValueError(
-                f"Component '{full_name}' not found. "
-                f"Available similar: {available}"
-            )
+            raise ValueError(f"Component '{full_name}' not found. Available similar: {available}")
 
         spec = components[full_name]
 
@@ -441,7 +431,7 @@ class PyTorchExtractor:
             spec=spec,
             source_model=self.model_name,
             source_layer=source_layer,
-            state_dict=state_dict
+            state_dict=state_dict,
         )
 
         # Cache it
@@ -450,7 +440,9 @@ class PyTorchExtractor:
         logger.info(f"Extracted {full_name} from {self.model_name}")
         return extracted
 
-    def extract_layer(self, layer_idx: int, copy_weights: bool = True) -> dict[str, ExtractedComponent]:
+    def extract_layer(
+        self, layer_idx: int, copy_weights: bool = True
+    ) -> dict[str, ExtractedComponent]:
         """
         Extract all components from a single layer.
 
@@ -462,7 +454,7 @@ class PyTorchExtractor:
             Dict of component name to ExtractedComponent
         """
         components = {}
-        for comp_type in ['self_attention', 'feed_forward', 'input_norm', 'post_attn_norm']:
+        for comp_type in ["self_attention", "feed_forward", "input_norm", "post_attn_norm"]:
             try:
                 components[comp_type] = self.extract_component(
                     comp_type, layer_idx=layer_idx, copy_weights=copy_weights
@@ -472,12 +464,7 @@ class PyTorchExtractor:
 
         return components
 
-    def create_adapter(
-        self,
-        input_dim: int,
-        output_dim: int,
-        bias: bool = True
-    ) -> nn.Module:
+    def create_adapter(self, input_dim: int, output_dim: int, bias: bool = True) -> nn.Module:
         """
         Create a dimension adapter (linear projection).
 
@@ -495,13 +482,13 @@ class PyTorchExtractor:
         """Get the number of transformer layers."""
         if self.config is None:
             raise RuntimeError("Model not loaded")
-        return getattr(self.config, 'num_hidden_layers', 12)
+        return getattr(self.config, "num_hidden_layers", 12)
 
     def get_hidden_size(self) -> int:
         """Get the hidden dimension size."""
         if self.config is None:
             raise RuntimeError("Model not loaded")
-        return getattr(self.config, 'hidden_size', 768)
+        return getattr(self.config, "hidden_size", 768)
 
     def summary(self) -> dict[str, Any]:
         """Get a summary of the loaded model."""
@@ -513,8 +500,8 @@ class PyTorchExtractor:
             "architecture": self.arch_type,
             "hidden_size": self.get_hidden_size(),
             "num_layers": self.get_num_layers(),
-            "num_heads": getattr(self.config, 'num_attention_heads', None),
-            "vocab_size": getattr(self.config, 'vocab_size', None),
+            "num_heads": getattr(self.config, "num_attention_heads", None),
+            "vocab_size": getattr(self.config, "vocab_size", None),
             "num_parameters": sum(p.numel() for p in self.model.parameters()),
             "device": next(self.model.parameters()).device,
             "dtype": next(self.model.parameters()).dtype,
@@ -533,10 +520,7 @@ class ComponentTester:
         self.device = device
 
     def test_attention(
-        self,
-        attention: ExtractedComponent,
-        batch_size: int = 1,
-        seq_len: int = 128
+        self, attention: ExtractedComponent, batch_size: int = 1, seq_len: int = 128
     ) -> dict[str, Any]:
         """
         Test an attention component.
@@ -556,16 +540,16 @@ class ComponentTester:
 
         # Create test input
         hidden_states = torch.randn(
-            batch_size, seq_len, hidden_size,
+            batch_size,
+            seq_len,
+            hidden_size,
             device=self.device,
-            dtype=next(module.parameters()).dtype
+            dtype=next(module.parameters()).dtype,
         )
 
         # Create attention mask (all ones = attend to everything)
         attention_mask = torch.ones(
-            batch_size, 1, seq_len, seq_len,
-            device=self.device,
-            dtype=hidden_states.dtype
+            batch_size, 1, seq_len, seq_len, device=self.device, dtype=hidden_states.dtype
         )
 
         # Create position ids
@@ -576,7 +560,9 @@ class ComponentTester:
             try:
                 # Try different calling conventions
                 try:
-                    output = module(hidden_states, attention_mask=attention_mask, position_ids=position_ids)
+                    output = module(
+                        hidden_states, attention_mask=attention_mask, position_ids=position_ids
+                    )
                 except TypeError:
                     try:
                         output = module(hidden_states, attention_mask=attention_mask)
@@ -603,10 +589,7 @@ class ComponentTester:
                 }
 
     def test_ffn(
-        self,
-        ffn: ExtractedComponent,
-        batch_size: int = 1,
-        seq_len: int = 128
+        self, ffn: ExtractedComponent, batch_size: int = 1, seq_len: int = 128
     ) -> dict[str, Any]:
         """Test a feed-forward network component."""
         module = ffn.module.to(self.device)
@@ -615,9 +598,11 @@ class ComponentTester:
         hidden_size = ffn.spec.input_dim
 
         hidden_states = torch.randn(
-            batch_size, seq_len, hidden_size,
+            batch_size,
+            seq_len,
+            hidden_size,
             device=self.device,
-            dtype=next(module.parameters()).dtype
+            dtype=next(module.parameters()).dtype,
         )
 
         with torch.no_grad():
@@ -633,7 +618,9 @@ class ComponentTester:
                     "output_shape": list(output.shape),
                     "output_mean": output.mean().item(),
                     "output_std": output.std().item(),
-                    "expansion_ratio": ffn.spec.intermediate_dim / ffn.spec.input_dim if ffn.spec.intermediate_dim else None,
+                    "expansion_ratio": ffn.spec.intermediate_dim / ffn.spec.input_dim
+                    if ffn.spec.intermediate_dim
+                    else None,
                 }
             except Exception as e:
                 return {
@@ -642,10 +629,7 @@ class ComponentTester:
                 }
 
     def compare_components(
-        self,
-        comp_a: ExtractedComponent,
-        comp_b: ExtractedComponent,
-        num_samples: int = 100
+        self, comp_a: ExtractedComponent, comp_b: ExtractedComponent, num_samples: int = 100
     ) -> dict[str, Any]:
         """
         Compare two components (e.g., attention from different models).
@@ -661,7 +645,7 @@ class ComponentTester:
         if comp_a.spec.input_dim != comp_b.spec.input_dim:
             return {
                 "comparable": False,
-                "reason": f"Dimension mismatch: {comp_a.spec.input_dim} vs {comp_b.spec.input_dim}"
+                "reason": f"Dimension mismatch: {comp_a.spec.input_dim} vs {comp_b.spec.input_dim}",
             }
 
         module_a = comp_a.module.to(self.device).eval()

@@ -15,6 +15,7 @@ import torch
 @dataclass
 class ComponentMetadata:
     """Metadata for a saved component. Tracks provenance and compatibility."""
+
     component_type: str
     source_model: str
     layer_index: int | None
