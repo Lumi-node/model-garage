@@ -1,0 +1,367 @@
+{#-
+  The landing page. Numbers and figures come from overrides/partials/, which
+  scripts/build_site_figures.py generates from studies/*/data/. Do not type a result
+  into this file: change the data and rebuild.
+-#}
+{% extends "main.html" %}
+{% import "partials/garage_data.html" as d %}
+
+{% block tabs %}
+{{ super() }}
+<style>.md-main{display:none}.md-footer{margin-top:0}.md-footer__inner{display:none}</style>
+<div class="mg">
+
+  <section class="mg-hero">
+    <div class="mg-wrap mg-hero__grid">
+      <div>
+        <p class="mg-eyebrow">Open source <b>/</b> Apache 2.0 <b>/</b> PyTorch</p>
+        <h1>
+          <span>Take a model apart.</span>
+          <span>Change one part.</span>
+          <span>Measure what it did.</span>
+        </h1>
+        <p class="mg-hero__sub">
+          Model Garage edits the weights of language models part by part: heads, neurons,
+          MLP blocks, layers. Every edit runs with its controls, so a change that any random
+          edit would have made is reported as that.
+        </p>
+        <div class="mg-hero__cta">
+          <a class="mg-btn mg-btn--primary" href="{{ 'guides/surgery/' | url }}">Read the guide</a>
+          <a class="mg-btn" href="#studies">See what it has measured</a>
+        </div>
+        <p class="mg-install">pip install model-garage</p>
+      </div>
+      <figure class="mg-hero__plate">
+        {% include "partials/figures/parts_diagram.html" %}
+        <figcaption><span>Fig. 1 &nbsp;Parts of a model</span><span>one line of code each</span></figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="mg-stats" aria-label="In numbers">
+    <div class="mg-wrap mg-stats__grid">
+      <div class="mg-stat">
+        <p class="mg-stat__value">{{ d.n_models }}</p>
+        <p class="mg-stat__label">models pass the self-check, across {{ d.n_layouts }} weight layouts</p>
+      </div>
+      <div class="mg-stat">
+        <p class="mg-stat__value">{{ d.s1.n_edits }} <small>of {{ d.s1.n_edits }}</small></p>
+        <p class="mg-stat__label">edits in the first study were read back, changed nothing else, and were undone</p>
+      </div>
+      <div class="mg-stat">
+        <p class="mg-stat__value">{{ d.n_questions }}</p>
+        <p class="mg-stat__label">questions scored, from five public benchmarks</p>
+      </div>
+      <div class="mg-stat">
+        <p class="mg-stat__value">1</p>
+        <p class="mg-stat__label">result marked established so far. The bar is a baseline, sham controls, a read-back and a second independent measurement</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="mg-sec" id="method">
+    <div class="mg-wrap">
+      <div class="mg-sec__head">
+        <div>
+          <p class="mg-eyebrow"><b>01</b> / Method</p>
+          <h2>Every edit runs as an experiment</h2>
+        </div>
+        <p class="mg-sec__lead">
+          An edit to a model can look like a result and be nothing: it was never applied, or
+          any change of that size would have done the same. The harness runs the same arms
+          around every edit and writes them to a result file. A run that fails a check is
+          marked invalid.
+        </p>
+      </div>
+      <div class="mg-run">
+        <ol class="mg-arms">
+          <li><span class="mg-arms__n">01</span><span class="mg-arms__t">Baseline, scored twice</span>
+            <span class="mg-arms__d">The untouched model, and how much the scorer moves by itself.</span></li>
+          <li><span class="mg-arms__n">02</span><span class="mg-arms__t">Identity</span>
+            <span class="mg-arms__d">The part written back into itself must change nothing.</span></li>
+          <li><span class="mg-arms__n">03</span><span class="mg-arms__t">Treatment, read back</span>
+            <span class="mg-arms__d">The edited weights are compared with the donor's, before and after scoring. An edit that changed nothing makes the run invalid.</span></li>
+          <li><span class="mg-arms__n">04</span><span class="mg-arms__t">Location shams</span>
+            <span class="mg-arms__d">The same edit at other places. Is it these parts, or any parts?</span></li>
+          <li><span class="mg-arms__n">05</span><span class="mg-arms__t">Noise shams</span>
+            <span class="mg-arms__d">The same place, changed by the same amount at random. Is it the donor's content?</span></li>
+          <li><span class="mg-arms__n">06</span><span class="mg-arms__t">Nothing else changed</span>
+            <span class="mg-arms__d">Every other weight tensor keeps its checksum, and the model is restored after each arm.</span></li>
+          <li><span class="mg-arms__n">07</span><span class="mg-arms__t">Save and reload</span>
+            <span class="mg-arms__d">The edited model survives a round trip to disk.</span></li>
+        </ol>
+        <div>
+          <div class="mg-panel">
+            <div class="mg-panel__bar"><span>head_swap.py</span><span>Python</span></div>
+            {% include "partials/figures/code_sample.html" %}
+          </div>
+          <div class="mg-panel mg-sheet">
+            <div class="mg-panel__bar">
+              <span>Result / 256 most-changed heads, MediPhi into Phi-3.5-mini</span>
+              <span class="mg-flag mg-flag--on">valid</span>
+            </div>
+            <dl>
+              <dt>Baseline, scored twice</dt><dd>repeatable</dd>
+              <dt>Identity edit</dt><dd>no change</dd>
+              <dt>Treatment read back</dt><dd>equals the donor</dd>
+              <dt>Effect</dt><dd>{{ d.s1.top256 }} of the gap</dd>
+              <dt>{{ d.s1.rand256_n }} random sets of the same size</dt><dd>{{ d.s1.rand256_min }} to {{ d.s1.rand256_max }}</dd>
+              <dt>Against the controls, in each of 3 sources</dt><dd>p = {{ d.s1.top256_p }}</dd>
+              <dt>Other weights changed</dt><dd>none</dd>
+              <dt>Saved and reloaded</dt><dd>identical</dd>
+            </dl>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="mg-sec" id="studies">
+    <div class="mg-wrap">
+      <div class="mg-sec__head">
+        <div>
+          <p class="mg-eyebrow"><b>02</b> / Studies</p>
+          <h2>What it has measured so far</h2>
+        </div>
+        <p class="mg-sec__lead">
+          Two studies on public models and public benchmarks. One result meets the full
+          standard. The others are reported as what they are, including the ones the controls
+          took away.
+        </p>
+      </div>
+
+      <article class="mg-study">
+        <div class="mg-study__text">
+          <p class="mg-eyebrow">Study 01 / Phi-3.5-mini and MediPhi</p>
+          <h3>Where a fine-tune's change sits</h3>
+          <p>
+            Copying parts of a fine-tune into its base model shows how much of the fine-tune
+            comes with each part. <strong>The 256 heads it changed most close
+            {{ d.s1.top256 }} of the gap.</strong> {{ d.s1.rand256_n }} random sets of 256
+            close {{ d.s1.rand256_min }} to {{ d.s1.rand256_max }}, and the 256 it changed
+            least close {{ d.s1.bottom256 }}.
+          </p>
+          <p>
+            All 1,024 heads close {{ d.s1.attn_all }}, and all 32 MLP blocks close
+            {{ d.s1.mlp_all }}: the two overlap. Which heads to move can be read from the
+            weights alone, with no scoring.
+          </p>
+          <p>
+            <strong>What it does not show:</strong> that any head carries a skill. MediPhi is
+            no more accurate than its base on these questions ({{ d.s1.acc_donor }} against
+            {{ d.s1.acc_base }}), so the measure is how close the edited model comes to
+            MediPhi's own answers.
+          </p>
+          <p class="mg-study__meta">
+            {{ d.s1.n_edits }} edits, all valid<br>
+            {{ d.s1.n_items }} questions, 3 sources<br>
+            p = {{ d.s1.top256_p }} against the controls in each source
+          </p>
+          <a class="mg-link mg-study__more" href="{{ 'studies/phi35-mediphi-head-swap/' | url }}">Read the study</a>
+        </div>
+        <div class="mg-study__figs">
+          {% include "partials/figures/fig_head_sets.html" %}
+          {% include "partials/figures/fig_layers.html" %}
+        </div>
+      </article>
+
+      <article class="mg-study">
+        <div class="mg-study__text">
+          <p class="mg-eyebrow">Study 02 / Gemma 3 270M</p>
+          <h3>A result the controls took away</h3>
+          <p>
+            Copying one MLP block from the instruction-tuned model into its base changes the
+            score on ARC-Easy by {{ d.s2.mlp_effect }}.
+            <strong>Against the untouched model, p = {{ d.s2.mlp_p_base }}.</strong>
+          </p>
+          <p>
+            The same kind of edit made {{ d.s2.mlp_n_shams }} times at random moves the score
+            just as far. <strong>Against those, p = {{ d.s2.mlp_p_shams }}.</strong> The swap
+            does nothing that a random edit of its size does not do.
+          </p>
+          <p>
+            Of five parts swapped at this layer, {{ d.s2.n_look_significant }} look significant
+            against the baseline alone. {{ d.s2.n_stand_out_text }} from its controls on both
+            question sets.
+          </p>
+          <p class="mg-study__meta">
+            5 swaps, all valid<br>
+            {{ d.s2.n_items_total }} questions, 2 sources<br>
+            {{ d.s2.sham_range }} sham edits per swap
+          </p>
+          <a class="mg-link mg-study__more" href="{{ 'studies/gemma-270m-layer9-swaps/' | url }}">Read the study</a>
+        </div>
+        <div class="mg-study__figs">
+          {% include "partials/figures/fig_sham_cloud.html" %}
+          <div class="mg-fig mg-scroll">
+            <table class="mg-table">
+              <thead>
+                <tr>
+                  <th>Part swapped at layer 9</th>
+                  <th class="mg-num">Effect</th>
+                  <th class="mg-num">p vs baseline</th>
+                  <th class="mg-num">p vs shams</th>
+                  <th class="mg-num">p vs shams, set 2</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for r in d.s2.swaps %}
+                <tr>
+                  <td>{{ r.part }}</td>
+                  <td class="mg-num">{{ r.arc_easy.effect }}</td>
+                  <td class="mg-num">{{ r.arc_easy.p_base }}</td>
+                  <td class="mg-num">{{ r.arc_easy.p_shams }}</td>
+                  <td class="mg-num">{{ r.hellaswag.p_shams }}</td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+            <p class="mg-table__note">Effect and the first two p-values on ARC-Easy. The last
+            column is the same comparison on HellaSwag. A p-value against the baseline asks
+            whether the model changed; a p-value against the shams asks whether this edit did
+            more than a random one.</p>
+          </div>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <section class="mg-sec" id="catalogue">
+    <div class="mg-wrap">
+      <div class="mg-sec__head">
+        <div>
+          <p class="mg-eyebrow"><b>03</b> / Catalogue</p>
+          <h2>The parts, and what can be done to them</h2>
+        </div>
+        <p class="mg-sec__lead">
+          A part is named in one line and resolved to the exact weights it owns. A head is its
+          query, key and value rows and its output columns. Where several heads share one
+          key/value head, the result file says which other heads an edit touches.
+        </p>
+      </div>
+      <div class="mg-two">
+        <div class="mg-scroll">
+          <table class="mg-table">
+            <thead><tr><th></th><th>Part</th><th>Named as</th><th>What it owns</th></tr></thead>
+            <tbody>
+              <tr><td class="mg-table__n">1</td><td class="mg-nowrap">Output head</td><td class="mg-ref">PartRef.output_head()</td><td class="mg-dim">The unembedding. Tied to the embedding in some models, and reported when it is</td></tr>
+              <tr><td class="mg-table__n">2</td><td class="mg-nowrap">Whole layer</td><td class="mg-ref">PartRef.whole_layer(l)</td><td class="mg-dim">Attention, MLP and norms of one layer</td></tr>
+              <tr><td class="mg-table__n">3</td><td class="mg-nowrap">Attention head</td><td class="mg-ref">PartRef.head(l, h)</td><td class="mg-dim">Query, key and value rows; output columns</td></tr>
+              <tr><td class="mg-table__n">4</td><td class="mg-nowrap">Key/value group</td><td class="mg-ref">PartRef.kv_group(l, g)</td><td class="mg-dim">One key/value head shared by several query heads</td></tr>
+              <tr><td class="mg-table__n">5</td><td class="mg-nowrap">MLP block</td><td class="mg-ref">PartRef.mlp(l)</td><td class="mg-dim">The whole feed-forward block of a layer</td></tr>
+              <tr><td class="mg-table__n">6</td><td class="mg-nowrap">MLP neuron</td><td class="mg-ref">PartRef.neuron(l, n)</td><td class="mg-dim">One row going in and one column coming out</td></tr>
+              <tr><td class="mg-table__n">7</td><td class="mg-nowrap">Embedding</td><td class="mg-ref">PartRef.embedding()</td><td class="mg-dim">The input token table</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="mg-scroll">
+          <table class="mg-table">
+            <thead><tr><th>Edit</th><th>What it does</th></tr></thead>
+            <tbody>
+              <tr><td class="mg-ref">SwapEdit</td><td class="mg-dim">Copy a part from a donor model, in place or to another position, whole or blended</td></tr>
+              <tr><td class="mg-ref">ExchangeEdit</td><td class="mg-dim">Exchange two parts inside one model</td></tr>
+              <tr><td class="mg-ref">AblateEdit</td><td class="mg-dim">Set a part to zero</td></tr>
+              <tr><td class="mg-ref">ScaleEdit</td><td class="mg-dim">Multiply some of a part's weights by a factor</td></tr>
+              <tr><td class="mg-ref">NoiseEdit</td><td class="mg-dim">Add random noise of a chosen size</td></tr>
+              <tr><td class="mg-ref">IdentityEdit</td><td class="mg-dim">Write a part back into itself</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="mg-sec" id="models">
+    <div class="mg-wrap">
+      <div class="mg-sec__head">
+        <div>
+          <p class="mg-eyebrow"><b>04</b> / Compatibility</p>
+          <h2>Checked on {{ d.n_models }} models and {{ d.n_layouts }} weight layouts</h2>
+        </div>
+        <p class="mg-sec__lead">
+          The self-check tests the slicing on a model before you trust an edit to it.
+          Exchanging two whole heads must leave the outputs unchanged, and exchanging only
+          part of them must not. It runs on any model with one of these layouts.
+        </p>
+      </div>
+      <div class="mg-scroll">
+        <table class="mg-table">
+          <thead>
+            <tr>
+              <th>Model</th><th>Weight layout</th><th class="mg-num">Layers</th>
+              <th class="mg-num">Heads per layer</th><th>Key/value heads</th>
+              <th class="mg-num">Parameters</th><th>Self-check</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for m in d.models %}
+            <tr>
+              <td>{{ m.name }}</td>
+              <td class="mg-ref">{{ m.layout }}</td>
+              <td class="mg-num">{{ m.layers }}</td>
+              <td class="mg-num">{{ m.heads }}</td>
+              <td class="mg-dim">{{ m.kv }}</td>
+              <td class="mg-num">{{ m.params }}</td>
+              <td>{% if m.passed %}<span class="mg-flag">pass</span>{% else %}<span class="mg-flag mg-flag--on">fail</span>{% endif %}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section class="mg-sec" id="scope">
+    <div class="mg-wrap">
+      <div class="mg-sec__head">
+        <div>
+          <p class="mg-eyebrow"><b>05</b> / Scope</p>
+          <h2>What it is not</h2>
+        </div>
+        <p class="mg-sec__lead">
+          Other tools do these jobs well. Model Garage does one narrower thing: it tests what
+          a part of the weights does, and whether the answer survives a control.
+        </p>
+      </div>
+      <div class="mg-three">
+        <div>
+          <h3>Not for models of different shapes</h3>
+          <p>Parts move between models of one architecture and size: a base model and its
+          fine-tunes, or two fine-tunes of one base. Moving a part across sizes is not
+          supported.</p>
+        </div>
+        <div>
+          <h3>Not an activation toolkit</h3>
+          <p>It edits weights, not activations at run time. For hooks, activation patching and
+          sparse autoencoders, use TransformerLens, nnsight or pyvene.</p>
+        </div>
+        <div>
+          <h3>Not a merging tool</h3>
+          <p>mergekit combines whole models and ranges of layers into a new model. Model
+          Garage changes one part at a time and reports what that part did.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="mg-cta">
+    <div class="mg-wrap mg-cta__grid">
+      <div>
+        <h2>Run the self-check on your model</h2>
+        <p>It takes a few seconds on a small model, and tells you whether the harness slices
+        your architecture correctly before you rely on a single edit.</p>
+        <div class="mg-hero__cta">
+          <a class="mg-btn mg-btn--primary" href="{{ 'guides/surgery/' | url }}">Read the guide</a>
+          <a class="mg-btn" href="{{ 'reference/surgery/' | url }}">API reference</a>
+          <a class="mg-btn" href="{{ config.repo_url }}">GitHub</a>
+        </div>
+      </div>
+      <div class="mg-cmd"><span>$</span> pip install model-garage
+<span>$</span> python -m model_garage.surgery.selfcheck gpt2</div>
+    </div>
+  </section>
+
+</div>
+{% endblock %}
+
+{% block content %}{% endblock %}

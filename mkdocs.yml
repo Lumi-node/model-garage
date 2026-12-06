@@ -1,6 +1,6 @@
 site_name: Model Garage
 site_url: https://lumi-node.github.io/model-garage/
-site_description: "Open the hood on neural networks. Component-level model surgery, analysis, and composition."
+site_description: "Edit the weights of language models part by part, with the controls built in."
 site_author: Model Garage Contributors
 repo_url: https://github.com/Lumi-node/model-garage
 repo_name: Lumi-node/model-garage
@@ -8,24 +8,24 @@ edit_uri: edit/main/docs/
 
 theme:
   name: material
-  custom_dir: docs/overrides
-  logo: assets/logo.svg
+  custom_dir: overrides
   favicon: assets/favicon.svg
+  font: false          # IBM Plex is self-hosted: docs/assets/fonts, declared in garage.css
   icon:
     repo: fontawesome/brands/github
   palette:
-    - scheme: slate
-      primary: cyan
-      accent: amber
-      toggle:
-        icon: material/brightness-4
-        name: Switch to light mode
     - scheme: default
-      primary: indigo
-      accent: amber
+      primary: custom
+      accent: custom
       toggle:
         icon: material/brightness-7
         name: Switch to dark mode
+    - scheme: slate
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
   features:
     - navigation.instant
     - navigation.tracking
@@ -99,9 +99,10 @@ extra:
   generator: false
 
 extra_css:
-  - stylesheets/extra.css
+  - stylesheets/garage.css
 
 extra_javascript:
+  - javascripts/garage.js
   - javascripts/mathjax.js
   - https://unpkg.com/mathjax@3/es5/tex-mml-chtml.js
 
@@ -121,7 +122,11 @@ nav:
     - Surgery Harness: guides/surgery.md
     - Self-Debate: guides/debate.md
     - CLI Reference: guides/cli.md
-  - Research:
+  - Studies:
+    - Overview: studies/index.md
+    - "Where a fine-tune's change sits": studies/phi35-mediphi-head-swap.md
+    - "A result the controls took away": studies/gemma-270m-layer9-swaps.md
+  - Earlier drafts:
     - Overview: research/index.md
     - "Blades: Capability Transfer": research/blades.md
     - "MoE Router Miscalibration": research/moe-routing.md
@@ -135,5 +140,5 @@ nav:
     - Surgery: reference/surgery.md
     - Registry: reference/registry.md
     - Snapshot: reference/snapshot.md
-  - Philosophy: philosophy.md
+  - Approach: philosophy.md
   - Contributing: contributing.md
