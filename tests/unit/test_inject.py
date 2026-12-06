@@ -116,7 +116,7 @@ class TestSelfDebate:
 
     def test_context_manager(self, gpt2_model, sample_input):
         model, _, _ = gpt2_model
-        with SelfDebate(model, layer_idx=6) as debate:
+        with SelfDebate(model, layer_idx=6):
             with torch.no_grad():
                 model(**sample_input)
 

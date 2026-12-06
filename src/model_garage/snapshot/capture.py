@@ -98,7 +98,7 @@ class SnapshotCapture:
 
     def _auto_detect_layers(self, num_layers: int | None = None) -> list[str]:
         """Auto-detect layer names from model structure."""
-        for name, module in self.model.named_modules():
+        for name, _module in self.model.named_modules():
             parts = name.split(".")
             if len(parts) >= 2 and parts[-1].isdigit():
                 parent = ".".join(parts[:-1])

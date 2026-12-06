@@ -69,7 +69,7 @@ class ModelLoader:
             # Use device_map if model is large
             try:
                 load_kwargs["device_map"] = "auto"
-            except:
+            except Exception:
                 pass  # Fall back to manual placement
 
         # Load model

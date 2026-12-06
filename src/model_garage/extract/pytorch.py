@@ -172,10 +172,10 @@ class PyTorchExtractor:
         """
         try:
             from transformers import AutoConfig, AutoModel, AutoModelForCausalLM, AutoTokenizer
-        except ImportError:
+        except ImportError as err:
             raise ImportError(
                 "transformers library required. Install with: pip install transformers"
-            )
+            ) from err
 
         logger.info(f"Loading model: {self.model_name}")
 

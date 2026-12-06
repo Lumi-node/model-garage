@@ -65,7 +65,7 @@ class TestFullFlow:
         )
 
         assert len(snapshots) == 3
-        for name, snap in snapshots.items():
+        for snap in snapshots.values():
             assert isinstance(snap, LayerSnapshot)
             assert snap.shape[-1] == 768
             assert 0 <= snap.sparsity <= 1
