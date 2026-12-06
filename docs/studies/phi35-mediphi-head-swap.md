@@ -82,9 +82,9 @@ difference of 0. One edited model was saved and reloaded with identical weights.
 ## Earlier work
 
 Grafting part of a fine-tune's weights onto its base is not new. Panigrahi et al.,
-*Task-Specific Skill Localization in Fine-tuned Language Models* (ICML 2023), found that
+[*Task-Specific Skill Localization in Fine-tuned Language Models*](https://arxiv.org/abs/2302.06600) (ICML 2023), found that
 grafting a very small set of fine-tuned parameters onto the pre-trained model recovers most
-of the fine-tuned performance. Nief et al., *Dynamic Weight Grafting* (2025), graft weight
+of the fine-tuned performance. Nief et al., [*Dynamic Weight Grafting*](https://arxiv.org/abs/2506.20746) (2025), graft weight
 subsets to find where fine-tuned knowledge sits. This study works at the level of whole
 attention heads and compares every result with sham edits.
 
