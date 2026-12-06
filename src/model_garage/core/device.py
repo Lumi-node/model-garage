@@ -4,9 +4,9 @@ Device Utilities - Handle CUDA/CPU placement.
 Like the garage's electrical system - makes sure power goes where needed.
 """
 
-import torch
-from typing import Union, Optional
 from contextlib import contextmanager
+
+import torch
 
 
 def get_device(prefer_gpu: bool = True) -> torch.device:
@@ -18,7 +18,7 @@ def get_device(prefer_gpu: bool = True) -> torch.device:
 
 def ensure_device(
     tensor: torch.Tensor,
-    device: Union[str, torch.device],
+    device: str | torch.device,
 ) -> torch.Tensor:
     """Move tensor to device if not already there."""
     target = torch.device(device) if isinstance(device, str) else device
@@ -34,7 +34,7 @@ class DeviceManager:
     Provides consistent device handling across multiple operations.
     """
 
-    def __init__(self, device: Optional[str] = None):
+    def __init__(self, device: str | None = None):
         if device is None:
             self.device = get_device()
         else:

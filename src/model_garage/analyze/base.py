@@ -6,7 +6,7 @@ Like the diagnostic scanner - understand what each component contributes.
 
 import logging
 from abc import ABC, abstractmethod
-from typing import Dict, Any, List, Optional, Tuple
+from typing import Any
 
 import numpy as np
 
@@ -33,20 +33,20 @@ class BaseAnalyzer(ABC):
         pass
 
     @abstractmethod
-    def analyze_activations(self, inputs: Any, labels: Any) -> Dict[str, Any]:
+    def analyze_activations(self, inputs: Any, labels: Any) -> dict[str, Any]:
         """Analyze activations in response to specific inputs."""
         pass
 
     @abstractmethod
-    def identify_important_neurons(self, threshold: float = 0.5) -> Dict[str, Any]:
+    def identify_important_neurons(self, threshold: float = 0.5) -> dict[str, Any]:
         """Identify neurons that strongly correlate with target behavior."""
         pass
 
     def calculate_correlation(
         self,
-        activations: List[Dict[str, Any]],
-        outcomes: List[float],
-    ) -> Dict[str, List[Tuple[int, float]]]:
+        activations: list[dict[str, Any]],
+        outcomes: list[float],
+    ) -> dict[str, list[tuple[int, float]]]:
         """
         Calculate correlation between neuron activations and outcomes.
 
@@ -89,9 +89,9 @@ class BaseAnalyzer(ABC):
 
     def get_top_neurons(
         self,
-        correlations: Dict[str, List[Tuple[int, float]]],
+        correlations: dict[str, list[tuple[int, float]]],
         top_n: int = 10,
-    ) -> Dict[str, List[Tuple[int, float]]]:
+    ) -> dict[str, list[tuple[int, float]]]:
         """Get the top neurons by correlation magnitude."""
         return {
             layer: sorted(corrs, key=lambda x: abs(x[1]), reverse=True)[:top_n]

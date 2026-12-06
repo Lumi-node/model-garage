@@ -1,13 +1,11 @@
 """Tests for model_garage.core modules."""
 
-import pytest
 import torch
-import torch.nn as nn
 
+from model_garage.core.device import DeviceManager
+from model_garage.core.hooks import HookManager
 from model_garage.core.loader import ModelLoader, quick_load
-from model_garage.core.hooks import HookManager, HookHandle
-from model_garage.core.tensor import TensorUtils, Projector
-from model_garage.core.device import get_device, DeviceManager
+from model_garage.core.tensor import Projector, TensorUtils
 
 
 class TestModelLoader:

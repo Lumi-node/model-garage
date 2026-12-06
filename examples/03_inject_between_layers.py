@@ -2,6 +2,7 @@
 """Example: Inject custom processing between model layers."""
 
 import torch
+
 from model_garage.core.loader import quick_load
 from model_garage.inject.layer import LayerInjector
 

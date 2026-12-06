@@ -6,7 +6,7 @@ This module defines the base class for extracting components from pre-trained mo
 
 import logging
 from abc import ABC, abstractmethod
-from typing import Dict, Any, Optional, List, Union
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -18,7 +18,7 @@ class BaseExtractor(ABC):
     pre-trained models. Specific model types should subclass this.
     """
 
-    def __init__(self, model_name: str, cache_dir: Optional[str] = None):
+    def __init__(self, model_name: str, cache_dir: str | None = None):
         """
         Initialize the extractor.
 
@@ -42,7 +42,7 @@ class BaseExtractor(ABC):
         pass
 
     @abstractmethod
-    def list_available_components(self) -> Dict[str, Any]:
+    def list_available_components(self) -> dict[str, Any]:
         """
         List all available components that can be extracted.
 
@@ -64,7 +64,7 @@ class BaseExtractor(ABC):
         """
         pass
 
-    def get_component_metadata(self, component_name: str) -> Dict[str, Any]:
+    def get_component_metadata(self, component_name: str) -> dict[str, Any]:
         """
         Get metadata about a specific component.
 

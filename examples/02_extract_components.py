@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Example: Extract and test individual model components."""
 
-from model_garage.extract.pytorch import PyTorchExtractor, ComponentTester
+from model_garage.extract.pytorch import ComponentTester, PyTorchExtractor
 
 extractor = PyTorchExtractor("gpt2")
 extractor.load_model()

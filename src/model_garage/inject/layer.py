@@ -4,9 +4,11 @@ Layer Injector - Insert custom layers between model layers.
 Like a turbocharger install - adds new capability without replacing the engine.
 """
 
+from collections.abc import Callable
+
 import torch
 import torch.nn as nn
-from typing import Callable, Optional, List, Union
+
 from model_garage.core.hooks import HookManager
 
 
@@ -30,13 +32,13 @@ class LayerInjector:
         """
         self.model = model
         self.hook_manager = HookManager(model)
-        self.active_injections: List[str] = []
+        self.active_injections: list[str] = []
 
     def inject(
         self,
         layer_name: str,
         injection_fn: Callable[[torch.Tensor], torch.Tensor],
-        name: Optional[str] = None
+        name: str | None = None
     ) -> str:
         """
         Inject a function after a layer.
@@ -87,7 +89,7 @@ class LayerInjector:
     def inject_additive(
         self,
         layer_name: str,
-        bias: Union[torch.Tensor, float]
+        bias: torch.Tensor | float
     ) -> str:
         """
         Inject additive bias.
@@ -145,7 +147,7 @@ class LayerInjector:
         self.hook_manager.remove_all()
         self.active_injections.clear()
 
-    def list_injections(self) -> List[str]:
+    def list_injections(self) -> list[str]:
         """List all active injection names."""
         return self.active_injections.copy()
 

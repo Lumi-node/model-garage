@@ -4,8 +4,8 @@ Tensor Utilities - Shape manipulation and device handling.
 Like the air compressor - provides pressure (compute) to all tools.
 """
 
+
 import torch
-from typing import Union, List, Tuple, Optional
 
 
 class TensorUtils:
@@ -14,14 +14,14 @@ class TensorUtils:
     """
 
     @staticmethod
-    def ensure_device(tensor: torch.Tensor, device: Union[str, torch.device]) -> torch.Tensor:
+    def ensure_device(tensor: torch.Tensor, device: str | torch.device) -> torch.Tensor:
         """Move tensor to specified device if not already there."""
         if tensor.device != torch.device(device):
             return tensor.to(device)
         return tensor
 
     @staticmethod
-    def ensure_shape(tensor: torch.Tensor, target_shape: Tuple[int, ...]) -> torch.Tensor:
+    def ensure_shape(tensor: torch.Tensor, target_shape: tuple[int, ...]) -> torch.Tensor:
         """
         Reshape tensor to target shape, handling common cases.
 

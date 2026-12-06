@@ -4,12 +4,12 @@ Serialization Utilities - Save and load components.
 Like parts bins with labels - know what you have and where it came from.
 """
 
-import torch
 import json
-from pathlib import Path
-from typing import Dict, Any, Optional, Union
-from dataclasses import dataclass, asdict
+from dataclasses import asdict, dataclass
 from datetime import datetime
+from pathlib import Path
+
+import torch
 
 
 @dataclass
@@ -17,11 +17,11 @@ class ComponentMetadata:
     """Metadata for a saved component. Tracks provenance and compatibility."""
     component_type: str
     source_model: str
-    layer_index: Optional[int]
+    layer_index: int | None
     extraction_date: str
     toolkit_version: str
-    hidden_dim: Optional[int]
-    num_heads: Optional[int]
+    hidden_dim: int | None
+    num_heads: int | None
     compatible_with: list
     notes: str = ""
 
@@ -34,9 +34,9 @@ class ComponentMetadata:
 
 
 def save_component(
-    component: Union[torch.nn.Module, torch.Tensor, Dict[str, torch.Tensor]],
-    path: Union[str, Path],
-    metadata: Optional[ComponentMetadata] = None,
+    component: torch.nn.Module | torch.Tensor | dict[str, torch.Tensor],
+    path: str | Path,
+    metadata: ComponentMetadata | None = None,
     **extra_metadata,
 ) -> Path:
     """
@@ -87,10 +87,10 @@ def save_component(
 
 
 def load_component(
-    path: Union[str, Path],
+    path: str | Path,
     device: str = "cpu",
     return_metadata: bool = False,
-) -> Union[Dict[str, torch.Tensor], tuple]:
+) -> dict[str, torch.Tensor] | tuple:
     """
     Load a saved component.
 

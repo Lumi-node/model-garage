@@ -1,7 +1,7 @@
 """Model Garage CLI - component-level neural network surgery."""
 
+
 import typer
-from typing import Optional
 
 app = typer.Typer(
     name="garage",
@@ -25,8 +25,8 @@ def main(
         raise typer.Exit()
 
     if ctx.invoked_subcommand is None:
-        from model_garage.cli.theme import print_banner
         from model_garage import __version__
+        from model_garage.cli.theme import print_banner
 
         print_banner(__version__)
 
@@ -37,8 +37,8 @@ def open(
     device: str = typer.Option("auto", "--device", "-d", help="Device (auto/cuda/cpu)"),
 ):
     """Load a model and display its architecture card."""
-    from model_garage.core.loader import ModelLoader
     from model_garage.cli.theme import console, print_model_card
+    from model_garage.core.loader import ModelLoader
 
     with console.status(f"[info]Loading {model}...[/info]"):
         loader = ModelLoader(device=device if device != "auto" else None)
@@ -50,15 +50,16 @@ def open(
 @app.command()
 def extract(
     model: str = typer.Argument(help="HuggingFace model ID or local path"),
-    layer: Optional[int] = typer.Option(None, "--layer", "-l", help="Layer index"),
-    component: Optional[str] = typer.Option(None, "--component", "-c", help="Component type"),
+    layer: int | None = typer.Option(None, "--layer", "-l", help="Layer index"),
+    component: str | None = typer.Option(None, "--component", "-c", help="Component type"),
     all_parts: bool = typer.Option(False, "--all", help="List all components"),
-    output: Optional[str] = typer.Option(None, "--output", "-o", help="Output directory"),
+    output: str | None = typer.Option(None, "--output", "-o", help="Output directory"),
 ):
     """Extract components from a model."""
-    from model_garage.extract.pytorch import PyTorchExtractor
-    from model_garage.cli.theme import console, print_parts_table
     from pathlib import Path
+
+    from model_garage.cli.theme import console, print_parts_table
+    from model_garage.extract.pytorch import PyTorchExtractor
 
     with console.status(f"[info]Loading {model}...[/info]"):
         extractor = PyTorchExtractor(model)
@@ -97,11 +98,12 @@ def analyze(
 ):
     """Analyze model activations across layers."""
     import torch
-    from model_garage.core.loader import ModelLoader
-    from model_garage.core.hooks import HookManager
-    from model_garage.core.tensor import TensorUtils
-    from model_garage.cli.theme import console
     from rich.table import Table
+
+    from model_garage.cli.theme import console
+    from model_garage.core.hooks import HookManager
+    from model_garage.core.loader import ModelLoader
+    from model_garage.core.tensor import TensorUtils
 
     with console.status(f"[info]Loading {model}...[/info]"):
         loader = ModelLoader()
@@ -141,10 +143,11 @@ def compare(
     model_b: str = typer.Argument(help="Second model"),
 ):
     """Compare two model architectures for compatible parts."""
+    from rich.table import Table
+
+    from model_garage.cli.theme import console
     from model_garage.core.loader import ModelLoader
     from model_garage.registry.models import ModelRegistry
-    from model_garage.cli.theme import console
-    from rich.table import Table
 
     loader = ModelLoader()
     registry = ModelRegistry()

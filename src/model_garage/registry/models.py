@@ -20,14 +20,14 @@ Supported model families:
 - Phi (phi-2, phi-3-mini)
 """
 
-from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Any, Callable, Type
-from pathlib import Path
 import json
-import torch
-import torch.nn as nn
 from abc import ABC, abstractmethod
+from dataclasses import dataclass, field
 from enum import Enum
+from pathlib import Path
+from typing import Any
+
+import torch.nn as nn
 
 
 class ModelFamily(Enum):
@@ -61,14 +61,14 @@ class PartType(Enum):
 class PartSpec:
     """Specification for a model part (rust bucket component)."""
     part_type: PartType
-    layer_idx: Optional[int]          # None for non-layer parts (embedding, output)
+    layer_idx: int | None          # None for non-layer parts (embedding, output)
     module_path: str                  # Path in model (e.g., "transformer.h.0.attn")
     input_dim: int
     output_dim: int
-    num_heads: Optional[int] = None   # For attention
-    head_dim: Optional[int] = None    # For attention
-    intermediate_dim: Optional[int] = None  # For FFN
-    extra_info: Dict[str, Any] = field(default_factory=dict)
+    num_heads: int | None = None   # For attention
+    head_dim: int | None = None    # For attention
+    intermediate_dim: int | None = None  # For FFN
+    extra_info: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass
@@ -81,29 +81,29 @@ class ModelSpec:
     num_heads: int
     vocab_size: int
     max_seq_len: int
-    parts: Dict[str, PartSpec] = field(default_factory=dict)
-    extra_info: Dict[str, Any] = field(default_factory=dict)
+    parts: dict[str, PartSpec] = field(default_factory=dict)
+    extra_info: dict[str, Any] = field(default_factory=dict)
 
-    def get_attention(self, layer_idx: int) -> Optional[PartSpec]:
+    def get_attention(self, layer_idx: int) -> PartSpec | None:
         """Get attention part for a specific layer."""
         key = f"attention_{layer_idx}"
         return self.parts.get(key)
 
-    def get_ffn(self, layer_idx: int) -> Optional[PartSpec]:
+    def get_ffn(self, layer_idx: int) -> PartSpec | None:
         """Get FFN part for a specific layer."""
         key = f"ffn_{layer_idx}"
         return self.parts.get(key)
 
-    def get_full_layer(self, layer_idx: int) -> Optional[PartSpec]:
+    def get_full_layer(self, layer_idx: int) -> PartSpec | None:
         """Get full layer part."""
         key = f"layer_{layer_idx}"
         return self.parts.get(key)
 
-    def all_attention_parts(self) -> List[PartSpec]:
+    def all_attention_parts(self) -> list[PartSpec]:
         """Get all attention parts."""
         return [p for p in self.parts.values() if p.part_type == PartType.ATTENTION]
 
-    def all_ffn_parts(self) -> List[PartSpec]:
+    def all_ffn_parts(self) -> list[PartSpec]:
         """Get all FFN parts."""
         return [p for p in self.parts.values() if p.part_type == PartType.FFN]
 
@@ -755,8 +755,8 @@ class ModelRegistry:
         registry.compare("gpt2", "meta-llama/Llama-2-7b-hf")
     """
 
-    def __init__(self, cache_dir: Optional[Path] = None):
-        self.decomposers: List[ModelDecomposer] = [
+    def __init__(self, cache_dir: Path | None = None):
+        self.decomposers: list[ModelDecomposer] = [
             GPT2Decomposer(),
             LlamaDecomposer(),
             MistralDecomposer(),
@@ -765,8 +765,8 @@ class ModelRegistry:
             QwenDecomposer(),
             PhiDecomposer(),
         ]
-        self.specs: Dict[str, ModelSpec] = {}
-        self.models: Dict[str, nn.Module] = {}  # Cached loaded models
+        self.specs: dict[str, ModelSpec] = {}
+        self.models: dict[str, nn.Module] = {}  # Cached loaded models
         self.cache_dir = cache_dir or Path.home() / ".model_garage" / "registry"
         self.cache_dir.mkdir(parents=True, exist_ok=True)
 
@@ -789,21 +789,21 @@ class ModelRegistry:
 
         raise ValueError(f"No decomposer found for model: {model_id}")
 
-    def get_spec(self, model_id: str) -> Optional[ModelSpec]:
+    def get_spec(self, model_id: str) -> ModelSpec | None:
         """Get the spec for a registered model."""
         if model_id in self.specs:
             return self.specs[model_id]
         # Try loading from cache
         return self._load_spec(model_id)
 
-    def get_part(self, model_id: str, part_name: str) -> Optional[PartSpec]:
+    def get_part(self, model_id: str, part_name: str) -> PartSpec | None:
         """Get a specific part from a registered model."""
         spec = self.get_spec(model_id)
         if spec:
             return spec.parts.get(part_name)
         return None
 
-    def get_module(self, model_id: str, part_name: str) -> Optional[nn.Module]:
+    def get_module(self, model_id: str, part_name: str) -> nn.Module | None:
         """Get the actual module for a part."""
         if model_id not in self.models:
             return None
@@ -817,11 +817,11 @@ class ModelRegistry:
                 return decomposer.get_module(self.models[model_id], part)
         return None
 
-    def list_models(self) -> List[str]:
+    def list_models(self) -> list[str]:
         """List all registered models."""
         return list(self.specs.keys())
 
-    def list_parts(self, model_id: str, part_type: Optional[PartType] = None) -> List[str]:
+    def list_parts(self, model_id: str, part_type: PartType | None = None) -> list[str]:
         """List all parts for a model, optionally filtered by type."""
         spec = self.get_spec(model_id)
         if not spec:
@@ -830,7 +830,7 @@ class ModelRegistry:
             return [name for name, part in spec.parts.items() if part.part_type == part_type]
         return list(spec.parts.keys())
 
-    def compare(self, model_a: str, model_b: str) -> Dict[str, Any]:
+    def compare(self, model_a: str, model_b: str) -> dict[str, Any]:
         """Compare two model architectures."""
         spec_a = self.get_spec(model_a)
         spec_b = self.get_spec(model_b)
@@ -848,7 +848,7 @@ class ModelRegistry:
             "compatible_parts": self._find_compatible_parts(spec_a, spec_b),
         }
 
-    def _find_compatible_parts(self, spec_a: ModelSpec, spec_b: ModelSpec) -> Dict[str, List[str]]:
+    def _find_compatible_parts(self, spec_a: ModelSpec, spec_b: ModelSpec) -> dict[str, list[str]]:
         """Find parts that could potentially be swapped between models."""
         compatible = {
             "same_dim": [],
@@ -901,7 +901,7 @@ class ModelRegistry:
         with open(path, "w") as f:
             json.dump(data, f, indent=2)
 
-    def _load_spec(self, model_id: str) -> Optional[ModelSpec]:
+    def _load_spec(self, model_id: str) -> ModelSpec | None:
         """Load spec from cache."""
         safe_id = model_id.replace("/", "__")
         path = self.cache_dir / f"{safe_id}.json"
@@ -941,7 +941,7 @@ class ModelRegistry:
 
 
 # Convenience function for quick registration
-def register_model(model_id: str, model: nn.Module, registry: Optional[ModelRegistry] = None) -> ModelSpec:
+def register_model(model_id: str, model: nn.Module, registry: ModelRegistry | None = None) -> ModelSpec:
     """Quick registration of a model."""
     if registry is None:
         registry = ModelRegistry()

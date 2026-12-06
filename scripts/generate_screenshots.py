@@ -16,9 +16,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 
 from rich.console import Console
 from rich.table import Table
-from rich.panel import Panel
-from rich.text import Text
-from rich.columns import Columns
+
 from model_garage.cli.theme import GARAGE_THEME
 
 ASSETS = Path(__file__).parent.parent / "assets" / "screenshots"

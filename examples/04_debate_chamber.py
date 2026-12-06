@@ -2,6 +2,7 @@
 """Example: Add self-debate between model layers."""
 
 import torch
+
 from model_garage.core.loader import quick_load
 from model_garage.inject.debate import SelfDebate
 

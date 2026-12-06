@@ -4,9 +4,9 @@ Model Loader - Consistent model loading across garages.
 Like the car lift - gets the vehicle into position for work.
 """
 
+from typing import Any
+
 import torch
-from typing import Optional, Dict, Any, Tuple
-from pathlib import Path
 
 
 class ModelLoader:
@@ -28,7 +28,7 @@ class ModelLoader:
         "mistral": "MistralForCausalLM",
     }
 
-    def __init__(self, device: Optional[str] = None):
+    def __init__(self, device: str | None = None):
         """
         Initialize loader.
 
@@ -43,9 +43,9 @@ class ModelLoader:
         self,
         model_id: str,
         load_tokenizer: bool = True,
-        dtype: Optional[torch.dtype] = None,
+        dtype: torch.dtype | None = None,
         **kwargs
-    ) -> Tuple[Any, Optional[Any], Dict[str, Any]]:
+    ) -> tuple[Any, Any | None, dict[str, Any]]:
         """
         Load a model and optionally its tokenizer.
 
@@ -79,7 +79,7 @@ class ModelLoader:
         # Load model
         try:
             model = AutoModelForCausalLM.from_pretrained(model_id, **load_kwargs)
-        except Exception as e:
+        except Exception:
             # Fallback: load without device_map
             load_kwargs.pop("device_map", None)
             model = AutoModelForCausalLM.from_pretrained(model_id, **load_kwargs)
@@ -99,7 +99,7 @@ class ModelLoader:
 
         return model, tokenizer, model_info
 
-    def _extract_info(self, model: Any, model_id: str) -> Dict[str, Any]:
+    def _extract_info(self, model: Any, model_id: str) -> dict[str, Any]:
         """Extract useful info about the model."""
         config = model.config
 
@@ -119,7 +119,7 @@ class ModelLoader:
 
         return info
 
-    def get_layer_names(self, model: Any) -> Dict[str, str]:
+    def get_layer_names(self, model: Any) -> dict[str, str]:
         """
         Get standard layer names for a model.
 
@@ -160,7 +160,7 @@ class ModelLoader:
             }
 
 
-def quick_load(model_id: str, device: Optional[str] = None):
+def quick_load(model_id: str, device: str | None = None):
     """
     Quick helper to load a model.
 

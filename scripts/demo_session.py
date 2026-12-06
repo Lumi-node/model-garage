@@ -4,9 +4,9 @@ Simulated demo session for recording.
 Runs actual garage commands with typewriter effect.
 """
 
+import subprocess
 import sys
 import time
-import subprocess
 
 
 def type_command(cmd, delay=0.04):

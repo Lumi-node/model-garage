@@ -4,10 +4,12 @@ Hook Manager - Register and manage PyTorch hooks.
 Like the air hose connections - attach tools to the model safely.
 """
 
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+
 import torch
 import torch.nn as nn
-from typing import Callable, Dict, List, Optional, Any
-from dataclasses import dataclass
 
 
 @dataclass
@@ -36,15 +38,15 @@ class HookManager:
 
     def __init__(self, model: nn.Module, debug: bool = False):
         self.model = model
-        self.hooks: Dict[str, HookHandle] = {}
+        self.hooks: dict[str, HookHandle] = {}
         self.debug = debug
-        self._captured_data: Dict[str, Any] = {}
+        self._captured_data: dict[str, Any] = {}
 
     def register_forward_hook(
         self,
         layer_name: str,
         hook_fn: Callable,
-        hook_name: Optional[str] = None
+        hook_name: str | None = None
     ) -> str:
         """
         Register a forward hook on a named layer.
@@ -80,7 +82,7 @@ class HookManager:
     def register_capture_hook(
         self,
         layer_name: str,
-        hook_name: Optional[str] = None,
+        hook_name: str | None = None,
         capture_input: bool = False,
         capture_output: bool = True
     ) -> str:
@@ -106,7 +108,7 @@ class HookManager:
         self,
         layer_name: str,
         injection_fn: Callable[[torch.Tensor], torch.Tensor],
-        hook_name: Optional[str] = None
+        hook_name: str | None = None
     ) -> str:
         """
         Register a hook that modifies layer output.
@@ -128,7 +130,7 @@ class HookManager:
 
         return self.register_forward_hook(layer_name, inject_fn, hook_name)
 
-    def get_captured(self, hook_name: str) -> Optional[Dict[str, torch.Tensor]]:
+    def get_captured(self, hook_name: str) -> dict[str, torch.Tensor] | None:
         """Get data captured by a capture hook."""
         return self._captured_data.get(hook_name)
 
@@ -149,7 +151,7 @@ class HookManager:
         self.hooks.clear()
         self._captured_data.clear()
 
-    def list_hooks(self) -> List[str]:
+    def list_hooks(self) -> list[str]:
         """List all registered hook names."""
         return list(self.hooks.keys())
 

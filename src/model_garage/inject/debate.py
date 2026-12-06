@@ -4,10 +4,10 @@ Debate Chamber - Self-debate injection between layers.
 Like a dual exhaust system - two paths that merge for better performance.
 """
 
+
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-from typing import Tuple, Dict, Callable, Optional
 
 
 class DebateChamber(nn.Module):
@@ -64,7 +64,7 @@ class DebateChamber(nn.Module):
     def create_perspectives(
         self,
         hidden: torch.Tensor
-    ) -> Tuple[torch.Tensor, torch.Tensor]:
+    ) -> tuple[torch.Tensor, torch.Tensor]:
         """
         Create two different perspectives of the hidden states.
         """
@@ -130,7 +130,7 @@ class DebateChamber(nn.Module):
         view_a, view_b = self.create_perspectives(hidden)
         return self.reconcile(view_a, view_b)
 
-    def forward_with_info(self, hidden: torch.Tensor) -> Tuple[torch.Tensor, Dict]:
+    def forward_with_info(self, hidden: torch.Tensor) -> tuple[torch.Tensor, dict]:
         """
         Apply debate and return additional info.
         """

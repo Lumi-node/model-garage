@@ -1,17 +1,11 @@
 """Tests for model_garage.registry.models."""
 
-import pytest
-import torch
 
 from model_garage.registry.models import (
-    ModelRegistry,
-    ModelFamily,
-    PartType,
-    PartSpec,
-    ModelSpec,
     GPT2Decomposer,
-    LlamaDecomposer,
-    PhiDecomposer,
+    ModelFamily,
+    ModelRegistry,
+    PartType,
 )
 
 

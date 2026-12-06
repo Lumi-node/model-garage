@@ -1,8 +1,8 @@
 """Model Garage CLI theme - retro mechanic aesthetic."""
 
 from rich.console import Console
-from rich.theme import Theme
 from rich.table import Table
+from rich.theme import Theme
 
 GARAGE_THEME = Theme({
     "info": "cyan",

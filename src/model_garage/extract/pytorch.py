@@ -18,12 +18,13 @@ Usage:
     output = attn(hidden_states)
 """
 
+import copy
+import logging
+from dataclasses import dataclass, field
+from typing import Any
+
 import torch
 import torch.nn as nn
-from typing import Dict, Any, Optional, List, Tuple, Union
-from dataclasses import dataclass, field
-import logging
-import copy
 
 logger = logging.getLogger(__name__)
 
@@ -36,11 +37,11 @@ class ComponentSpec:
     module_path: str     # Path to module in model (e.g., "model.layers.0.self_attn")
     input_dim: int
     output_dim: int
-    num_heads: Optional[int] = None
-    head_dim: Optional[int] = None
-    intermediate_dim: Optional[int] = None
+    num_heads: int | None = None
+    head_dim: int | None = None
+    intermediate_dim: int | None = None
     description: str = ""
-    metadata: Dict[str, Any] = field(default_factory=dict)
+    metadata: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass
@@ -50,9 +51,9 @@ class ExtractedComponent:
     spec: ComponentSpec
     source_model: str
     source_layer: int
-    state_dict: Dict[str, torch.Tensor]
+    state_dict: dict[str, torch.Tensor]
 
-    def to(self, device: Union[str, torch.device]) -> 'ExtractedComponent':
+    def to(self, device: str | torch.device) -> 'ExtractedComponent':
         """Move component to device."""
         self.module = self.module.to(device)
         return self
@@ -129,9 +130,9 @@ class PyTorchExtractor:
     def __init__(
         self,
         model_name: str,
-        cache_dir: Optional[str] = None,
+        cache_dir: str | None = None,
         device: str = "auto",
-        torch_dtype: Optional[torch.dtype] = None,
+        torch_dtype: torch.dtype | None = None,
         trust_remote_code: bool = False
     ):
         """
@@ -155,7 +156,7 @@ class PyTorchExtractor:
         self.tokenizer = None
         self.arch_type = None
         self.arch_pattern = None
-        self._components_cache: Dict[str, ExtractedComponent] = {}
+        self._components_cache: dict[str, ExtractedComponent] = {}
 
     def load_model(self, load_tokenizer: bool = True) -> nn.Module:
         """
@@ -168,7 +169,7 @@ class PyTorchExtractor:
             The loaded model
         """
         try:
-            from transformers import AutoModelForCausalLM, AutoModel, AutoConfig, AutoTokenizer
+            from transformers import AutoConfig, AutoModel, AutoModelForCausalLM, AutoTokenizer
         except ImportError:
             raise ImportError("transformers library required. Install with: pip install transformers")
 
@@ -264,7 +265,7 @@ class PyTorchExtractor:
             info.append(f"heads={self.config.num_attention_heads}")
         return ", ".join(info)
 
-    def _get_module_by_path(self, path: str) -> Optional[nn.Module]:
+    def _get_module_by_path(self, path: str) -> nn.Module | None:
         """Get a module by its path in the model."""
         if self.model is None:
             raise RuntimeError("Model not loaded. Call load_model() first.")
@@ -284,7 +285,7 @@ class PyTorchExtractor:
         layers_path = self.arch_pattern['layers_path']
         return self._get_module_by_path(layers_path)
 
-    def list_available_components(self) -> Dict[str, ComponentSpec]:
+    def list_available_components(self) -> dict[str, ComponentSpec]:
         """
         List all extractable components.
 
@@ -382,7 +383,7 @@ class PyTorchExtractor:
     def extract_component(
         self,
         component_name: str,
-        layer_idx: Optional[int] = None,
+        layer_idx: int | None = None,
         copy_weights: bool = True
     ) -> ExtractedComponent:
         """
@@ -449,7 +450,7 @@ class PyTorchExtractor:
         logger.info(f"Extracted {full_name} from {self.model_name}")
         return extracted
 
-    def extract_layer(self, layer_idx: int, copy_weights: bool = True) -> Dict[str, ExtractedComponent]:
+    def extract_layer(self, layer_idx: int, copy_weights: bool = True) -> dict[str, ExtractedComponent]:
         """
         Extract all components from a single layer.
 
@@ -502,7 +503,7 @@ class PyTorchExtractor:
             raise RuntimeError("Model not loaded")
         return getattr(self.config, 'hidden_size', 768)
 
-    def summary(self) -> Dict[str, Any]:
+    def summary(self) -> dict[str, Any]:
         """Get a summary of the loaded model."""
         if self.model is None:
             return {"status": "not loaded", "model_name": self.model_name}
@@ -536,7 +537,7 @@ class ComponentTester:
         attention: ExtractedComponent,
         batch_size: int = 1,
         seq_len: int = 128
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """
         Test an attention component.
 
@@ -606,7 +607,7 @@ class ComponentTester:
         ffn: ExtractedComponent,
         batch_size: int = 1,
         seq_len: int = 128
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Test a feed-forward network component."""
         module = ffn.module.to(self.device)
         module.eval()
@@ -645,7 +646,7 @@ class ComponentTester:
         comp_a: ExtractedComponent,
         comp_b: ExtractedComponent,
         num_samples: int = 100
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """
         Compare two components (e.g., attention from different models).
 

@@ -4,11 +4,11 @@ Base model builder for assembling hybrid architectures.
 Like the build sheet - plan your custom ride before turning a wrench.
 """
 
-import logging
 import json
+import logging
 import os
 from abc import ABC, abstractmethod
-from typing import Dict, Any, Optional, List, Tuple
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -29,7 +29,7 @@ class BaseModelBuilder(ABC):
         self.architecture = {}
 
     @abstractmethod
-    def add_component(self, name: str, component: Any, metadata: Dict[str, Any]) -> None:
+    def add_component(self, name: str, component: Any, metadata: dict[str, Any]) -> None:
         """Add a component to the model."""
         pass
 
@@ -39,7 +39,7 @@ class BaseModelBuilder(ABC):
         pass
 
     @abstractmethod
-    def define_forward_pass(self, execution_order: List[str]) -> None:
+    def define_forward_pass(self, execution_order: list[str]) -> None:
         """Define the execution order for the forward pass."""
         pass
 
@@ -48,7 +48,7 @@ class BaseModelBuilder(ABC):
         """Build the complete model from components."""
         pass
 
-    def validate_architecture(self) -> Tuple[bool, List[str]]:
+    def validate_architecture(self) -> tuple[bool, list[str]]:
         """Validate the model architecture."""
         errors = []
 

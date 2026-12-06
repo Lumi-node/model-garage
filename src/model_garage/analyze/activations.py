@@ -5,7 +5,7 @@ Like reading the OBD-II codes - understand what each layer is doing.
 """
 
 import logging
-from typing import Dict, Any, Optional
+from typing import Any
 
 import torch
 import torch.nn as nn
@@ -24,7 +24,7 @@ class ActivationAnalyzer:
     statistics about activation patterns.
     """
 
-    def __init__(self, model: nn.Module, device: Optional[str] = None):
+    def __init__(self, model: nn.Module, device: str | None = None):
         self.model = model
         self.device = device or str(next(model.parameters()).device)
         self.hook_manager = HookManager(model)
@@ -34,7 +34,7 @@ class ActivationAnalyzer:
         self,
         layer_name: str,
         input_ids: torch.Tensor,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """
         Analyze activations at a specific layer.
 
@@ -64,7 +64,7 @@ class ActivationAnalyzer:
         self,
         layer_names: list,
         input_ids: torch.Tensor,
-    ) -> Dict[str, Dict[str, Any]]:
+    ) -> dict[str, dict[str, Any]]:
         """
         Analyze activations across multiple layers.
 
@@ -111,7 +111,7 @@ class ActivationAnalyzer:
         return entropy
 
     @property
-    def results(self) -> Dict[str, Dict[str, Any]]:
+    def results(self) -> dict[str, dict[str, Any]]:
         """Get last analysis results."""
         return self._results
 

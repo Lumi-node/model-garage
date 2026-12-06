@@ -1,9 +1,8 @@
 """Tests for model_garage.extract modules."""
 
 import pytest
-import torch
 
-from model_garage.extract.pytorch import PyTorchExtractor, ComponentTester, ExtractedComponent
+from model_garage.extract.pytorch import ComponentTester, ExtractedComponent, PyTorchExtractor
 
 
 class TestPyTorchExtractor:

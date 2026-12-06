@@ -4,10 +4,10 @@ Temperature Debate - Zero-cost creativity dial.
 Like adjusting the fuel mixture - same engine, different performance.
 """
 
+import random
+
 import torch
 import torch.nn.functional as F
-from typing import Tuple, Dict, Optional
-import random
 
 
 class TemperatureDebate:
@@ -32,7 +32,7 @@ class TemperatureDebate:
     def get_perspectives(
         self,
         logits: torch.Tensor
-    ) -> Tuple[torch.Tensor, torch.Tensor]:
+    ) -> tuple[torch.Tensor, torch.Tensor]:
         """
         Create conservative and exploratory probability distributions.
 
@@ -46,7 +46,7 @@ class TemperatureDebate:
         probs_wild = F.softmax(logits / self.exploratory_temp, dim=-1)
         return probs_cons, probs_wild
 
-    def debate(self, logits: torch.Tensor) -> Tuple[torch.Tensor, Dict]:
+    def debate(self, logits: torch.Tensor) -> tuple[torch.Tensor, dict]:
         """
         Apply debate and return blended probabilities.
 
@@ -74,7 +74,7 @@ class RandomSwitchDebate(TemperatureDebate):
         super().__init__(conservative_temp, exploratory_temp)
         self.wild_probability = wild_probability
 
-    def debate(self, logits: torch.Tensor) -> Tuple[torch.Tensor, Dict]:
+    def debate(self, logits: torch.Tensor) -> tuple[torch.Tensor, dict]:
         """
         Randomly choose between perspectives for this token.
         """
@@ -119,7 +119,7 @@ class FilteredBlendDebate(TemperatureDebate):
         self.blend_weight = blend_weight
         self.min_conservative_prob = min_conservative_prob
 
-    def debate(self, logits: torch.Tensor) -> Tuple[torch.Tensor, Dict]:
+    def debate(self, logits: torch.Tensor) -> tuple[torch.Tensor, dict]:
         """
         Blend perspectives with filtering.
         """
@@ -164,7 +164,7 @@ class AdaptiveDebate(TemperatureDebate):
         self.base_wild_prob = base_wild_prob
         self.entropy_threshold = entropy_threshold
 
-    def debate(self, logits: torch.Tensor) -> Tuple[torch.Tensor, Dict]:
+    def debate(self, logits: torch.Tensor) -> tuple[torch.Tensor, dict]:
         """
         Adapt strategy based on current entropy.
         """

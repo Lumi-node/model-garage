@@ -5,7 +5,7 @@ Like the engine builder's bench - mate parts from different donors.
 """
 
 import logging
-from typing import Dict, Any, List
+from typing import Any
 
 from model_garage.compose.base import BaseModelBuilder
 
@@ -24,7 +24,7 @@ class PyTorchModelBuilder(BaseModelBuilder):
         super().__init__(name, framework="pytorch")
         self.execution_graph = {}
 
-    def add_component(self, name: str, component: Any, metadata: Dict[str, Any]) -> None:
+    def add_component(self, name: str, component: Any, metadata: dict[str, Any]) -> None:
         """
         Add a component to the model.
 
@@ -68,14 +68,14 @@ class PyTorchModelBuilder(BaseModelBuilder):
             self.execution_graph[source] = []
         self.execution_graph[source].append(target)
 
-    def define_forward_pass(self, execution_order: List[str]) -> None:
+    def define_forward_pass(self, execution_order: list[str]) -> None:
         """Define the execution order for the forward pass."""
         for name in execution_order:
             if name not in self.components:
                 raise ValueError(f"Component {name} not found")
         self.architecture["execution_order"] = execution_order
 
-    def build(self) -> Dict[str, Any]:
+    def build(self) -> dict[str, Any]:
         """
         Build the model from components.
 

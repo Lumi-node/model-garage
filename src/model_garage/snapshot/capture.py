@@ -4,10 +4,10 @@ Snapshot capture - capture hidden states mid-inference.
 Like a high-speed camera on the dyno - freeze the action at any point.
 """
 
+from dataclasses import dataclass
+
 import torch
 import torch.nn as nn
-from typing import Dict, List, Optional, Any
-from dataclasses import dataclass, field
 
 from model_garage.core.hooks import HookManager
 
@@ -63,9 +63,9 @@ class SnapshotCapture:
     def run(
         self,
         input_ids: torch.Tensor,
-        layers: Optional[List[str]] = None,
-        num_layers: Optional[int] = None,
-    ) -> Dict[str, LayerSnapshot]:
+        layers: list[str] | None = None,
+        num_layers: int | None = None,
+    ) -> dict[str, LayerSnapshot]:
         """
         Run inference and capture snapshots.
 
@@ -95,7 +95,7 @@ class SnapshotCapture:
         self.hook_manager.remove_all()
         return snapshots
 
-    def _auto_detect_layers(self, num_layers: Optional[int] = None) -> List[str]:
+    def _auto_detect_layers(self, num_layers: int | None = None) -> list[str]:
         """Auto-detect layer names from model structure."""
         for name, module in self.model.named_modules():
             parts = name.split(".")

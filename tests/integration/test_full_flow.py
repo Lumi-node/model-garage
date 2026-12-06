@@ -1,16 +1,14 @@
 """Integration test: full extract -> inject -> analyze flow."""
 
-import pytest
 import torch
 
-from model_garage.core.loader import quick_load
 from model_garage.core.hooks import HookManager
 from model_garage.core.tensor import TensorUtils
-from model_garage.extract.pytorch import PyTorchExtractor, ComponentTester
-from model_garage.inject.layer import LayerInjector
+from model_garage.extract.pytorch import ComponentTester, PyTorchExtractor
 from model_garage.inject.debate import SelfDebate
+from model_garage.inject.layer import LayerInjector
 from model_garage.registry.models import ModelRegistry
-from model_garage.snapshot.capture import SnapshotCapture, LayerSnapshot
+from model_garage.snapshot.capture import LayerSnapshot, SnapshotCapture
 
 
 class TestFullFlow:

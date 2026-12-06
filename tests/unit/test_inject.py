@@ -1,14 +1,13 @@
 """Tests for model_garage.inject modules."""
 
-import pytest
 import torch
 
-from model_garage.inject.layer import LayerInjector
 from model_garage.inject.debate import DebateChamber, SelfDebate
+from model_garage.inject.layer import LayerInjector
 from model_garage.inject.temperature import (
-    RandomSwitchDebate,
-    FilteredBlendDebate,
     AdaptiveDebate,
+    FilteredBlendDebate,
+    RandomSwitchDebate,
     debate_sample,
 )
 
