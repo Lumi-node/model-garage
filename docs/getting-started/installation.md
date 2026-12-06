@@ -6,6 +6,13 @@
 pip install model-garage
 ```
 
+The surgery harness is in version 0.2.0, which is not on PyPI yet. Until it is, install
+from GitHub:
+
+```bash
+pip install git+https://github.com/Lumi-node/model-garage.git
+```
+
 ## With Optional Dependencies
 
 ```bash
