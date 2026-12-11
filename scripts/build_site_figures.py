@@ -15,9 +15,15 @@ Outputs, all under `overrides/partials/`:
     figures/fig_head_sets.html       most-changed heads against random sets
     figures/fig_layers.html          share reached by the heads of each layer
     figures/fig_sham_cloud.html      a swap inside the range of its sham controls
+    figures/fig_two_pairs.html       the head-set test on two pairs of models, one axis
+    figures/fig_part_shares.html     which kind of part closes the gap, in each pair
+    figures/fig_layers_gpt2.html     the second pair's layer profile
+    figures/fig_heads_grid.html      which heads the second pair's fine-tune changed most
+    tables/*.md                      the second study's tables, as Markdown
     figures/code_sample.html         the code sample, highlighted
     figures/diagram_*.html           the explainer diagrams (what a part is, a swap, a run,
-                                     the controls, the edits), each with its caption
+                                     the controls, the edits, a result file), each with
+                                     its caption
 """
 
 from __future__ import annotations
@@ -242,10 +248,17 @@ def column(x: float, w: float, y0: float, y: float, r: float = 4) -> str:
     )
 
 
-def layer_chart(profile: list[dict], title: str) -> str:
+def layer_chart(
+    profile: list[dict],
+    title: str,
+    *,
+    lo: float = -0.02,
+    hi: float = 0.12,
+    ticks: tuple[float, ...] = (0.0, 0.05, 0.10),
+    label_lowest: bool = False,
+) -> str:
     W, H = 720, 276
     x0, x1, top, bottom = 44, 704, 30, 232
-    lo, hi = -0.02, 0.12
     n = len(profile)
     band = (x1 - x0) / n
     bw = min(14, band - 4)
@@ -258,15 +271,16 @@ def layer_chart(profile: list[dict], title: str) -> str:
         f'<svg class="mgc" viewBox="0 0 {W} {H}" role="group" aria-label="{esc(title)}" '
         f'xmlns="http://www.w3.org/2000/svg">'
     ]
-    for t in (0.0, 0.05, 0.10):
+    for t in ticks:
         y = sy(t)
         cls = "mgc-axis" if t == 0 else "mgc-grid"
         parts.append(f'<line class="{cls}" x1="{x0}" y1="{y:.1f}" x2="{x1}" y2="{y:.1f}"/>')
         parts.append(
             f'<text class="mgc-tick" x="{x0 - 8}" y="{y + 4:.1f}" text-anchor="end">'
-            f"{int(t * 100)}%</text>"
+            f"{pct(t, 0)}</text>"
         )
     best = max(profile, key=lambda p: p["share"])
+    lowest = min(profile, key=lambda p: p["share"]) if label_lowest else None
     for i, p in enumerate(profile):
         x = x0 + i * band + (band - bw) / 2
         stands_out = p["p_vs_other_layers"] <= 0.05
@@ -288,6 +302,12 @@ def layer_chart(profile: list[dict], title: str) -> str:
                 f'text-anchor="middle">Layer {p["layer"]} '
                 f'<tspan class="mgc-value">{pct(p["share"])}</tspan></text>'
             )
+        if p is lowest:
+            parts.append(
+                f'<text class="mgc-label" x="{x:.1f}" y="{sy(p["share"]) + 18:.1f}" '
+                f'text-anchor="start">Layer {p["layer"]} '
+                f'<tspan class="mgc-value">{pct(p["share"])}</tspan></text>'
+            )
         if p["layer"] % 4 == 0 or p["layer"] == n - 1:
             parts.append(
                 f'<text class="mgc-tick" x="{x + bw / 2:.1f}" y="{bottom + 18}" '
@@ -298,6 +318,160 @@ def layer_chart(profile: list[dict], title: str) -> str:
     )
     parts.append("</svg>")
     return "".join(parts)
+
+
+def strip_rows(
+    *,
+    rows: list[dict],
+    domain: tuple[float, float],
+    ticks: list[float],
+    tick_fmt,
+    title: str,
+) -> str:
+    """Strip plots of several experiments on one axis, one row each.
+
+    A row has ``name``, ``note``, ``controls``, ``control_tips``, ``cloud_label`` and one
+    ``highlight`` (as in :func:`strip_plot`).
+    """
+    W, x0, x1, top, row_h = 720, 40, 690, 4, 176
+    axis_y = top + row_h * len(rows) + 6
+    H = axis_y + 30
+    lo, hi = domain
+
+    def sx(v: float) -> float:
+        return x0 + (v - lo) / (hi - lo) * (x1 - x0)
+
+    parts = [
+        f'<svg class="mgc" viewBox="0 0 {W} {H}" role="group" aria-label="{esc(title)}" '
+        f'xmlns="http://www.w3.org/2000/svg">'
+    ]
+    parts.append(f'<line class="mgc-axis" x1="{x0}" y1="{axis_y}" x2="{x1}" y2="{axis_y}"/>')
+    for t in ticks:
+        x = sx(t)
+        parts.append(
+            f'<line class="mgc-axis" x1="{x:.1f}" y1="{axis_y}" x2="{x:.1f}" y2="{axis_y + 4}"/>'
+        )
+        parts.append(
+            f'<text class="mgc-tick" x="{x:.1f}" y="{axis_y + 18}" text-anchor="middle">'
+            f"{esc(tick_fmt(t))}</text>"
+        )
+    r = 5
+    for k, row in enumerate(rows):
+        y = top + k * row_h
+        cy = y + 106
+        if k:
+            parts.append(f'<line class="mgc-grid" x1="{x0}" y1="{y}" x2="{x1}" y2="{y}"/>')
+        if lo < 0 < hi:
+            x = sx(0)
+            parts.append(
+                f'<line class="mgc-grid" x1="{x:.1f}" y1="{y + 62}" x2="{x:.1f}" y2="{y + 150}"/>'
+            )
+        parts.append(
+            f'<text class="mgc-label" x="{x0}" y="{y + 18}">'
+            f'<tspan class="mgc-value">{esc(row["name"])}</tspan> {esc(row["note"])}</text>'
+        )
+        h = row["highlight"]
+        hx, hr = sx(h["value"]), 6.5
+        xs = [sx(v) for v in row["controls"]]
+        dys = beeswarm(xs, [(hx, hr)], r, step=2 * r + 2)
+        for x, dy, (tv, tl) in zip(xs, dys, row["control_tips"], strict=True):
+            inner = (
+                f'<circle class="mgc-hit" cx="{x:.1f}" cy="{cy + dy:.1f}" r="12"/>'
+                f'<circle class="mgc-control" cx="{x:.1f}" cy="{cy + dy:.1f}" r="{r}"/>'
+            )
+            parts.append(mark(tv, tl, inner))
+        bx0, bx1, by = min(xs) - r, max(xs) + r, y + 150
+        parts.append(
+            f'<path class="mgc-bracket" d="M{bx0:.1f},{by - 5} V{by} H{bx1:.1f} V{by - 5}"/>'
+        )
+        mid = (bx0 + bx1) / 2
+        anchor, lx = "middle", mid
+        if mid < 170:
+            anchor, lx = "start", bx0
+        elif mid > W - 170:
+            anchor, lx = "end", bx1
+        parts.append(
+            f'<text class="mgc-label" x="{lx:.1f}" y="{by + 16}" text-anchor="{anchor}">'
+            f"{esc(row['cloud_label'])}</text>"
+        )
+        inner = (
+            f'<circle class="mgc-hit" cx="{hx:.1f}" cy="{cy}" r="14"/>'
+            f'<circle class="mgc-treatment" cx="{hx:.1f}" cy="{cy}" r="{hr}"/>'
+        )
+        parts.append(
+            f'<line class="mgc-leader" x1="{hx:.1f}" y1="{y + 60}" x2="{hx:.1f}" '
+            f'y2="{cy - hr - 4}"/>'
+        )
+        parts.append(mark(h["tip_value"], h["tip_label"], inner))
+        anchor, lx = "middle", hx
+        if hx < 170:
+            anchor, lx = "start", hx - 8
+        elif hx > W - 170:
+            anchor, lx = "end", hx + 8
+        parts.append(
+            f'<text class="mgc-label" x="{lx:.1f}" y="{y + 50}" text-anchor="{anchor}">'
+            f'{esc(h["label"])} <tspan class="mgc-value">{esc(h["value_text"])}</tspan></text>'
+        )
+    parts.append("</svg>")
+    return "".join(parts)
+
+
+def bar_right(x0: float, x: float, y: float, h: float, r: float = 4) -> str:
+    """A horizontal bar from the baseline x0 to x, rounded at the data end only."""
+    x = max(x, x0 + 1.5)
+    r = min(r, (x - x0) / 2, h / 2)
+    return (
+        f"M{x0:.1f},{y:.1f} H{x - r:.1f} Q{x:.1f},{y:.1f} {x:.1f},{y + r:.1f} "
+        f"V{y + h - r:.1f} Q{x:.1f},{y + h:.1f} {x - r:.1f},{y + h:.1f} H{x0:.1f} Z"
+    )
+
+
+def part_bars(panels: list[dict], title: str) -> str:
+    """One panel per pair of models: the share of its gap closed by each kind of part."""
+    W, H = 720, 140
+    label_w, full, pitch, bh = 176, 118, 34, 14
+    parts = [
+        f'<svg class="mgc" viewBox="0 0 {W} {H}" role="group" aria-label="{esc(title)}" '
+        f'xmlns="http://www.w3.org/2000/svg">'
+    ]
+    for panel, px in zip(panels, (16, 372), strict=True):
+        base = px + label_w
+        parts.append(
+            f'<text class="mgc-label" x="{px}" y="18">'
+            f'<tspan class="mgc-value">{esc(panel["name"])}</tspan> {esc(panel["note"])}</text>'
+        )
+        parts.append(
+            f'<line class="mgc-axis" x1="{base}" y1="32" x2="{base}" '
+            f'y2="{36 + len(panel["rows"]) * pitch - 8}"/>'
+        )
+        for i, row in enumerate(panel["rows"]):
+            y = 38 + i * pitch
+            end = base + row["value"] * full
+            cls = "mgc-treatment" if row.get("emphasis") else "mgc-bar"
+            parts.append(
+                f'<text class="mgc-label" x="{base - 10}" y="{y + 11.5}" text-anchor="end">'
+                f"{esc(row['label'])}</text>"
+            )
+            inner = (
+                f'<rect class="mgc-hit" x="{base}" y="{y - 8}" width="{full + 50}" '
+                f'height="{bh + 16}"/>'
+                f'<path class="{cls}" d="{bar_right(base, end, y, bh)}"/>'
+            )
+            parts.append(mark(row["value_text"], row["tip_label"], inner))
+            parts.append(
+                f'<text class="mgc-label" x="{end + 8:.1f}" y="{y + 11.5}">'
+                f'<tspan class="mgc-value">{esc(row["value_text"])}</tspan></text>'
+            )
+    parts.append("</svg>")
+    return "".join(parts)
+
+
+def md_table(headers: list[str], rows: list[list[str]]) -> str:
+    """A Markdown table: the first column left-aligned, the others right-aligned."""
+    lines = ["| " + " | ".join(headers) + " |"]
+    lines.append("|---|" + "---:|" * (len(headers) - 1))
+    lines += ["| " + " | ".join(row) + " |" for row in rows]
+    return "\n".join(lines) + "\n"
 
 
 # ----------------------------------------------------------------------------- parts diagram
@@ -722,6 +896,112 @@ def edits_diagram() -> str:
     return d.done()
 
 
+def result_file_diagram() -> str:
+    W, H = 712, 286
+    d = Draw(
+        W,
+        H,
+        "The six sections of a result file, in the order to read them: valid says whether "
+        "the run can be used at all, checks says what was verified, evidence says what kind "
+        "of evidence the run is, stats gives the effect beside its controls, arms records "
+        "every edit and its scores, and task, model and env say what was scored on what.",
+    )
+    fx, fw, top, row = 24, 190, 30, 40
+    rows = [
+        ("valid", "Can this run be used at all?", "True only when every required check passed."),
+        (
+            "checks",
+            "What was verified?",
+            "The edit read back, nothing else moved, the model was restored.",
+        ),
+        (
+            "evidence",
+            "What kind of evidence is it?",
+            "Items, shams, read-back, and how many independent sources.",
+        ),
+        (
+            "stats",
+            "How big is the effect?",
+            "Against the untouched model, and against the sham edits.",
+        ),
+        (
+            "arms",
+            "What exactly was changed?",
+            "Every arm: its edit, the weights it wrote, its scores.",
+        ),
+        (
+            "task  model  env",
+            "Is this the same test as another file?",
+            "Fingerprints of the items and the weights; library versions.",
+        ),
+    ]
+    d.text("mgd-tag", fx, 18, "RESULT FILE")
+    d.rect("mgd-plate", fx, top - 6, fw, len(rows) * row + 4, 3)
+    for i, (key, question, note) in enumerate(rows):
+        y = top + i * row
+        if i:
+            d.line("mgd-rule", fx, y - 6, fx + fw, y - 6)
+        d.text("mgd-code", fx + 14, y + 18, key)
+        d.line("mgd-leader", fx + fw, y + 14, fx + fw + 22, y + 14)
+        d.number(i + 1, fx + fw + 34, y + 14)
+        d.text("mgd-name", fx + fw + 56, y + 11, question)
+        d.text("mgd-note", fx + fw + 56, y + 27, note)
+    d.check(fx + 62, top + 17)
+    return d.done()
+
+
+def heads_grid(study: dict) -> str:
+    """Every head of a model, one row per layer, marked most-changed or least-changed."""
+    n_layers, n_heads = study["n_layers"], study["n_heads_per_layer"]
+    marked = {(h["layer"], h["head"]): h["set"] for h in study["head_change"]}
+    most = [key for key, kind in marked.items() if kind == "most"]
+    least = [key for key, kind in marked.items() if kind == "least"]
+    late = sum(1 for layer, _ in most if layer >= n_layers - 3)
+    early = sum(1 for layer, _ in least if layer <= 1)
+    changes = [h["relative_change"] for h in study["head_change"]]
+    W, H = 712, 276
+    d = Draw(
+        W,
+        H,
+        f"The {n_layers * n_heads} attention heads of GPT-2, one row per layer. The "
+        f"{len(most)} heads the fine-tune changed most are filled; {late} of them are in the "
+        f"last three layers. The {len(least)} it changed least are dashed; {early} of them "
+        "are in layers 0 and 1.",
+    )
+    gx, gy, size, pitch = 92, 30, 15, 19
+    d.text("mgd-tag", gx, 18, "HEAD 0")
+    d.text("mgd-tag", gx + n_heads * pitch - 4, 18, str(n_heads - 1), "end")
+    classes = {"most": "mgd-cell mgd-on", "least": "mgd-ghost", "": "mgd-cell"}
+    for layer in range(n_layers):
+        y = gy + layer * pitch
+        d.text("mgd-ref", gx - 12, y + 11.5, f"layer {layer}", "end")
+        for head in range(n_heads):
+            d.rect(classes[marked[(layer, head)]], gx + head * pitch, y, size, size)
+    lx = gx + n_heads * pitch + 44
+    rest = n_layers * n_heads - len(most) - len(least)
+    legend = [
+        ("mgd-cell mgd-on", f"the {len(most)} heads the fine-tune changed most"),
+        ("mgd-ghost", f"the {len(least)} it changed least"),
+        ("mgd-cell", f"the other {rest}"),
+    ]
+    for i, (cls, label) in enumerate(legend):
+        y = gy + 4 + i * 26
+        d.rect(cls, lx, y, size, size)
+        d.text("mgd-note", lx + size + 10, y + 11.5, label)
+    notes = [
+        ("mgd-say", f"{late} of the {len(most)} most-changed heads are in"),
+        ("mgd-say", f"layers {n_layers - 3} to {n_layers - 1}."),
+        ("mgd-note", f"{early} of the {len(least)} least-changed are in layers 0 and 1."),
+        ("mgd-note", f"Every head changed, by {pct(min(changes))} to {pct(max(changes))}"),
+        ("mgd-note", "of the size of its weights."),
+    ]
+    y = gy + 110
+    for cls, line in notes:
+        d.text(cls, lx, y, line)
+        y += 30 if line.endswith(".") and cls == "mgd-say" else 18
+    return d.done()
+
+
 EXPLAINERS = {
     "head-weights": (
         head_weights_diagram,
@@ -741,6 +1021,11 @@ EXPLAINERS = {
         "The two kinds of sham edit, on a grid of four layers of eight heads.",
     ),
     "edits": (edits_diagram, "The six edits. Each can be read back from the model and undone."),
+    "result-file": (
+        result_file_diagram,
+        "What a result file holds. Read it from the top: the first line decides whether the "
+        "rest is worth reading.",
+    ),
 }
 
 
@@ -898,6 +1183,7 @@ def build() -> dict[str, str]:
     s1 = load("phi35-mediphi-head-swap/data/analysis.json")
     s2 = load("gemma-270m-layer9-swaps/data/summary.json")
     models = load("selfcheck/data/models.json")["models"]
+    parts_s1 = s1["parts"]
     out: dict[str, str] = {}
 
     # --- figure: most-changed heads against random sets
@@ -1014,6 +1300,300 @@ def build() -> dict[str, str]:
         ),
     )
 
+    # --- the second pair: the same test, both pairs on one axis
+    s3 = load("gpt2-imdb-head-swap/data/analysis.json")
+    hs3 = s3["head_sets"]["36"]
+    rnd3 = s3["random_sets"]["36"]
+    p3 = s3["parts"]
+    svg = strip_rows(
+        rows=[
+            {
+                "name": "Phi-3.5-mini \u2190 MediPhi",
+                "note": f"{hs['k']} of 1,024 heads",
+                "controls": rnd,
+                "control_tips": [
+                    (pct(v), f"Random set of 256 heads, number {i + 1} of {len(rnd)}")
+                    for i, v in enumerate(rnd)
+                ],
+                "cloud_label": (
+                    f"{len(rnd)} random sets of 256 heads: {pct(min(rnd))} to {pct(max(rnd))}"
+                ),
+                "highlight": {
+                    "value": hs["most_changed"],
+                    "label": "256 most-changed heads",
+                    "value_text": pct(hs["most_changed"]),
+                    "tip_value": pct(hs["most_changed"]),
+                    "tip_label": (
+                        "Phi-3.5-mini: the 256 heads MediPhi changed most, 95% CI "
+                        f"{pct(hs['most_changed_ci95'][0])} to {pct(hs['most_changed_ci95'][1])}"
+                    ),
+                },
+            },
+            {
+                "name": "GPT-2 \u2190 gpt2-imdb",
+                "note": f"{hs3['k']} of {s3['n_heads']} heads",
+                "controls": rnd3,
+                "control_tips": [
+                    (pct(v), f"Random set of 36 heads, number {i + 1} of {len(rnd3)}")
+                    for i, v in enumerate(rnd3)
+                ],
+                "cloud_label": (
+                    f"{len(rnd3)} random sets of 36 heads: {pct(min(rnd3))} to {pct(max(rnd3))}"
+                ),
+                "highlight": {
+                    "value": hs3["most_changed"],
+                    "label": "36 most-changed heads",
+                    "value_text": pct(hs3["most_changed"]),
+                    "tip_value": pct(hs3["most_changed"]),
+                    "tip_label": (
+                        "GPT-2: the 36 heads gpt2-imdb changed most, 95% CI "
+                        f"{pct(hs3['most_changed_ci95'][0])} to "
+                        f"{pct(hs3['most_changed_ci95'][1])}"
+                    ),
+                },
+            },
+        ],
+        domain=(-0.10, 0.50),
+        ticks=[-0.1, 0, 0.1, 0.2, 0.3, 0.4, 0.5],
+        tick_fmt=lambda t: pct(t, 0),
+        title=(
+            "Share of the gap to the fine-tune closed by the most-changed quarter of the "
+            "heads, against random quarters, in two pairs of models"
+        ),
+    )
+    svgs["two-pairs"] = svg
+    rows = [["Phi-3.5-mini: 256 most-changed heads", pct(hs["most_changed"])]]
+    rows += [[f"Phi-3.5-mini: random set {i + 1}", pct(v)] for i, v in enumerate(rnd)]
+    rows += [["GPT-2: 36 most-changed heads", pct(hs3["most_changed"])]]
+    rows += [[f"GPT-2: random set {i + 1}", pct(v)] for i, v in enumerate(rnd3)]
+    out["figures/fig_two_pairs.html"] = figure(
+        "fig-two-pairs",
+        svg,
+        "Share of the gap between a base model and its fine-tune that is closed by copying a "
+        "quarter of the fine-tune's attention heads into the base. Orange: the heads the "
+        "fine-tune changed most. Grey: random sets of the same size. Each row is one pair of "
+        "models and its own gap.",
+        table(["Heads copied", "Share of the gap closed"], rows),
+    )
+
+    # --- figure: which kind of part closes the gap, in each pair
+    kinds = [
+        ("attn_all", "All attention heads", True),
+        ("mlp_all", "All MLP blocks", False),
+        ("ends", "Embedding and output head", False),
+    ]
+    panels = []
+    for name, note, study, model in (
+        ("Phi-3.5-mini \u2190 MediPhi", "", s1, "Phi-3.5-mini"),
+        ("GPT-2 \u2190 gpt2-imdb", "", s3, "GPT-2"),
+    ):
+        panels.append(
+            {
+                "name": name,
+                "note": note,
+                "rows": [
+                    {
+                        "label": label,
+                        "value": study["parts"][key]["share"],
+                        "value_text": pct(study["parts"][key]["share"]),
+                        "emphasis": emphasis,
+                        "tip_label": (
+                            f"{model}, {label[0].lower()}{label[1:]}, 95% CI "
+                            f"{pct(study['parts'][key]['ci95'][0])} to "
+                            f"{pct(study['parts'][key]['ci95'][1])}"
+                        ),
+                    }
+                    for key, label, emphasis in kinds
+                ],
+            }
+        )
+    svg = part_bars(panels, "Share of the gap closed by each kind of part, in two pairs of models")
+    svgs["part-shares"] = svg
+    out["figures/fig_part_shares.html"] = figure(
+        "fig-part-shares",
+        svg,
+        "Share of each pair's gap closed by copying one kind of part from the fine-tune. "
+        "The shares of a pair can sum to more than 100%: the parts overlap. \u201cEmbedding "
+        "and output head\u201d includes the final norm.",
+        table(
+            ["Parts copied", "Phi-3.5-mini \u2190 MediPhi", "GPT-2 \u2190 gpt2-imdb"],
+            [
+                [label, pct(s1["parts"][key]["share"]), pct(p3[key]["share"])]
+                for key, label, _ in kinds
+            ],
+        ),
+    )
+
+    # --- figure: the second pair's layer profile
+    lp3 = s3["layer_profile"]
+    far3 = min(lp3, key=lambda p: p["p_vs_other_layers"])
+    if sum(p["p_vs_other_layers"] == far3["p_vs_other_layers"] for p in lp3) != 1:
+        raise SystemExit("gpt2 layer profile: more than one layer is furthest from the rest")
+    if far3["share"] >= 0:
+        raise SystemExit("gpt2 layer profile: the caption says the furthest layer moves away")
+    svgs["layers-gpt2"] = layer_chart(
+        lp3,
+        "Share of the gap closed by the 12 heads of each layer of GPT-2",
+        lo=-0.16,
+        hi=0.10,
+        ticks=(-0.10, -0.05, 0.0, 0.05),
+        label_lowest=True,
+    )
+    out["figures/fig_layers_gpt2.html"] = figure(
+        "fig-layers-gpt2",
+        svgs["layers-gpt2"],
+        "Share of the gap closed by copying the 12 heads of one layer of gpt2-imdb into GPT-2. "
+        f"Layer {far3['layer']} is the furthest from the rest, and it moves the base away from "
+        "the fine-tune. With the other 11 layers as shams the smallest possible p is "
+        f"{pval(1 / len(lp3))}, so no layer can be shown to stand out.",
+        table(
+            ["Layer", "Share", "95% CI", "p against the other layers"],
+            [
+                [
+                    str(p["layer"]),
+                    pct(p["share"]),
+                    f"{pct(p['ci95'][0])} to {pct(p['ci95'][1])}",
+                    pval(p["p_vs_other_layers"]),
+                ]
+                for p in lp3
+            ],
+        ),
+    )
+
+    # --- figure: which heads the fine-tune changed most
+    svgs["heads-grid"] = heads_grid(s3).strip()
+    by_layer = []
+    for layer in range(s3["n_layers"]):
+        row = [h for h in s3["head_change"] if h["layer"] == layer]
+        by_layer.append(
+            [
+                str(layer),
+                str(sum(1 for h in row if h["set"] == "most")),
+                str(sum(1 for h in row if h["set"] == "least")),
+                pct(sum(h["relative_change"] for h in row) / len(row), 2),
+            ]
+        )
+    out["figures/fig_heads_grid.html"] = figure(
+        "fig-heads-grid",
+        svgs["heads-grid"],
+        "Which heads of GPT-2 its fine-tune changed most and least, by the relative change of "
+        "each head's weights. The ranking uses the weights alone.",
+        table(
+            ["Layer", "Among the 36 most changed", "Among the 36 least changed", "Mean change"],
+            by_layer,
+        ),
+        min_width=620,
+    )
+
+    # --- tables of the second study, as Markdown
+    src3 = s3["sources"]
+    src_names = {"imdb": "IMDB", "rotten_tomatoes": "Rotten Tomatoes", "yelp": "Yelp"}
+    out["tables/gpt2_head_sets.md"] = md_table(
+        [
+            "Heads copied from gpt2-imdb",
+            "Share of the gap",
+            "20 random sets of the same size",
+            "Random sets that reach as far",
+            "p against its shams, by source",
+        ],
+        [
+            [
+                f"{k} most changed" if k != "36" else "**36 most changed**",
+                pct(row["most_changed"])
+                if k != "36"
+                else f"**{pct(row['most_changed'])}** (95% CI "
+                f"{pct(row['most_changed_ci95'][0])} to {pct(row['most_changed_ci95'][1])})",
+                f"{pct(row['random_min'])} to {pct(row['random_max'])}",
+                f"{row['random_sets_above_most_changed']} of {row['random_draws']}",
+                ", ".join(pval(row["most_changed_p_by_source"][g]) for g in src3),
+            ]
+            for k, row in s3["head_sets"].items()
+        ]
+        + [
+            [
+                "36 least changed",
+                pct(hs3["least_changed"]),
+                "the same 20 sets",
+                f"{hs3['random_draws'] - hs3['random_sets_below_least_changed']} of "
+                f"{hs3['random_draws']}",
+                "",
+            ]
+        ],
+    )
+    part_rows = [
+        ("full", "Every weight"),
+        ("layers_all", "All 12 layers"),
+        ("mlp_all", "All 12 MLP blocks"),
+        ("ends", "Embedding, output head, final norm"),
+        ("attn_all", "All 144 heads"),
+    ]
+    out["tables/gpt2_parts.md"] = md_table(
+        ["Parts copied from gpt2-imdb", "Share of the gap", "95% CI"]
+        + [src_names[g] for g in src3],
+        [
+            [
+                label,
+                "100%" if key == "full" else pct(p3[key]["share"]),
+                "by construction"
+                if key == "full"
+                else f"{pct(p3[key]['ci95'][0])} to {pct(p3[key]['ci95'][1])}",
+            ]
+            + ["100%" if key == "full" else pct(p3[key]["by_source"][g]) for g in src3]
+            for key, label in part_rows
+        ],
+    )
+    t3 = s3["text"]
+    text_rows = part_rows + [("top_k36", "The 36 most-changed heads")]
+    out["tables/gpt2_text.md"] = md_table(
+        ["Parts copied from gpt2-imdb"] + [src_names[g] for g in src3],
+        [
+            [label] + [signed(t3["parts"][key]["effect_by_source"][g]) for g in src3]
+            for key, label in text_rows
+        ],
+    )
+    two = [
+        ("Models", "Phi-3.5-mini, 3.8B", "GPT-2, 124M"),
+        ("Heads", "32 layers of 32", "12 layers of 12"),
+        ("Fine-tune", "MediPhi", "gpt2-imdb"),
+        ("Items", f"{s1['n_items']} medical questions", f"{s3['n_items']} review openings"),
+        (
+            "Gap between the two models, nats per token",
+            f"{s1['gap_nats_per_token']:.3f}",
+            f"{s3['gap_nats_per_token']:.3f}",
+        ),
+        ("All heads", pct(parts_s1["attn_all"]["share"]), pct(p3["attn_all"]["share"])),
+        ("All MLP blocks", pct(parts_s1["mlp_all"]["share"]), pct(p3["mlp_all"]["share"])),
+        (
+            "Embedding, output head, final norm",
+            pct(parts_s1["ends"]["share"]),
+            pct(p3["ends"]["share"]),
+        ),
+        (
+            "**Most-changed quarter of the heads**",
+            f"**{pct(hs['most_changed'])}**",
+            f"**{pct(hs3['most_changed'])}**",
+        ),
+        (
+            "20 random quarters",
+            f"{pct(hs['random_min'])} to {pct(hs['random_max'])}",
+            f"{pct(hs3['random_min'])} to {pct(hs3['random_max'])}",
+        ),
+        (
+            "Random quarters that reach as far",
+            f"{sum(1 for v in rnd if v >= hs['most_changed'])} of {len(rnd)}",
+            f"{hs3['random_sets_above_most_changed']} of {hs3['random_draws']}",
+        ),
+        (
+            "p against its shams, in each of three sources",
+            ", ".join(pval(v) for v in hs["most_changed_p_by_source"].values()),
+            ", ".join(pval(hs3["most_changed_p_by_source"][g]) for g in src3),
+        ),
+        ("Least-changed quarter", pct(hs["least_changed"]), pct(hs3["least_changed"])),
+    ]
+    out["tables/two_pairs.md"] = md_table(
+        ["", "First pair", "Second pair"], [list(row) for row in two]
+    )
+
     out["figures/parts_diagram.html"] = parts_diagram()
     out["figures/code_sample.html"] = code_sample()
     svgs["parts"] = out["figures/parts_diagram.html"].strip()
@@ -1093,6 +1673,26 @@ def build() -> dict[str, str]:
             ),
             "n_items_total": f"{s2_items:,}",
             "sham_range": f"{min(n_shams)} to {max(n_shams)}",
+        },
+        "s3": {
+            "n_items": f"{s3['items']['n_items']:,}",
+            "n_swaps": str(s3["n_arms"]),
+            "n_results": str(s3["n_results"]),
+            "gap": f"{s3['gap_nats_per_token']:.3f}",
+            "attn_all": pct(p3["attn_all"]["share"]),
+            "mlp_all": pct(p3["mlp_all"]["share"]),
+            "ends": pct(p3["ends"]["share"]),
+            "top36": pct(hs3["most_changed"]),
+            "bottom36": pct(hs3["least_changed"]),
+            "rand36_min": pct(hs3["random_min"]),
+            "rand36_max": pct(hs3["random_max"]),
+            "rand36_n": str(hs3["random_draws"]),
+            "rand36_as_far": str(hs3["random_sets_above_most_changed"]),
+            "top36_p_sources": ", ".join(pval(hs3["most_changed_p_by_source"][g]) for g in src3),
+            "holds": s3["rule"]["holds"],
+            "text": {g: signed(t3["full_swap"][g]["effect"]) for g in src3},
+            "text_mlp": {g: signed(t3["parts"]["mlp_all"]["effect_by_source"][g]) for g in src3},
+            "text_ends": {g: signed(t3["parts"]["ends"]["effect_by_source"][g]) for g in src3},
         },
         "models": [
             {
