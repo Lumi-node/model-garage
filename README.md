@@ -18,16 +18,55 @@ save-and-reload check. A change that any random edit would have made is reported
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/figures/parts-dark.svg">
-    <img src="docs/assets/figures/parts-light.svg" alt="The parts of a transformer that Model Garage can edit: output head, whole layer, attention head, key/value group, MLP block, MLP neuron and embedding" width="520">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Lumi-node/model-garage/main/docs/assets/figures/parts-dark.svg">
+    <img src="https://raw.githubusercontent.com/Lumi-node/model-garage/main/docs/assets/figures/parts-light.svg" alt="The parts of a transformer that Model Garage can edit: output head, whole layer, attention head, key/value group, MLP block, MLP neuron and embedding" width="520">
   </picture>
 </p>
 
 <p align="center">
   <a href="https://lumi-node.github.io/model-garage/">Documentation</a> ·
-  <a href="https://lumi-node.github.io/model-garage/guides/surgery/">Guide</a> ·
+  <a href="https://lumi-node.github.io/model-garage/getting-started/concepts/">How it works</a> ·
+  <a href="https://lumi-node.github.io/model-garage/getting-started/quick-start/">Quick start</a> ·
   <a href="https://lumi-node.github.io/model-garage/studies/">Studies</a>
 </p>
+
+## How it works
+
+**A part is a set of weights.** An attention head is not one matrix. It is a band of rows in
+the layer's query, key and value matrices and a band of columns in its output matrix. The
+harness finds those slices in each model.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Lumi-node/model-garage/main/docs/assets/figures/head-weights-dark.svg">
+    <img src="https://raw.githubusercontent.com/Lumi-node/model-garage/main/docs/assets/figures/head-weights-light.svg" alt="One attention head in the weights: a band of rows in the query, key and value matrices of its layer, and a band of columns in the output matrix" width="720">
+  </picture>
+</p>
+
+**A swap copies them from another model.** The donor and the target have the same
+architecture and size, usually a base model and its fine-tune. Nothing is trained. The edit
+is read back, every other weight is checked, and the target is restored afterwards.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Lumi-node/model-garage/main/docs/assets/figures/swap-dark.svg">
+    <img src="https://raw.githubusercontent.com/Lumi-node/model-garage/main/docs/assets/figures/swap-light.svg" alt="A swap copies one part from a donor model into the same place in a target model; the edit is read back, nothing else may change, and the target is restored" width="720">
+  </picture>
+</p>
+
+**Controls say whether it meant anything.** Almost any change moves a score a little. The
+same swap is made at other places, and the same place is changed by the same amount at
+random. An effect counts only if it stands out from both.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Lumi-node/model-garage/main/docs/assets/figures/controls-dark.svg">
+    <img src="https://raw.githubusercontent.com/Lumi-node/model-garage/main/docs/assets/figures/controls-light.svg" alt="Two kinds of sham edit: location shams make the same swap at other heads, noise shams change the same head by the same amount at random" width="720">
+  </picture>
+</p>
+
+The documentation has [all six pictures](https://lumi-node.github.io/model-garage/getting-started/concepts/), with the code
+for each.
 
 ## Install
 
@@ -35,48 +74,100 @@ save-and-reload check. A change that any random edit would have made is reported
 pip install model-garage
 ```
 
-Python 3.10 or later. The surgery harness is in version 0.2.0, which is not on PyPI yet.
-Until it is, install from GitHub:
+Python 3.10 or later. PyTorch and Transformers are installed with it.
 
-```bash
-pip install git+https://github.com/Lumi-node/model-garage.git
-```
+## Try it
 
-## A head swap
+This copies one attention head of a GPT-2 fine-tuned on film reviews into plain GPT-2, with
+its controls. Both models are small and public, and a CPU is enough.
 
 ```python
-import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer
+
 from model_garage.surgery import (
-    ChoiceTask, Experiment, PartRef, SwapEdit, location_shams, noise_shams,
+    ChoiceTask,
+    Experiment,
+    PartRef,
+    SwapEdit,
+    location_shams,
+    noise_shams,
 )
 
-target = AutoModelForCausalLM.from_pretrained("base-model", dtype=torch.float32).eval()
-donor = AutoModelForCausalLM.from_pretrained("its-fine-tune", dtype=torch.float32).eval()
-tokenizer = AutoTokenizer.from_pretrained("base-model")
+BASE = "gpt2"
+FINE_TUNE = "lvwerra/gpt2-imdb"  # GPT-2 fine-tuned on film reviews
 
-# (prompt, choices, index of the right choice)
-items = [("Question: Which is a mammal?\nAnswer:", [" a trout", " a bat", " a wasp"], 1), ...]
+target = AutoModelForCausalLM.from_pretrained(BASE).eval()
+donor = AutoModelForCausalLM.from_pretrained(FINE_TUNE).eval()
+tokenizer = AutoTokenizer.from_pretrained(BASE)
+
+# What to score: the model must prefer the right word after each prompt.
+REVIEWS = [
+    ("A dull, lifeless film with nothing to say.", "negative"),
+    ("I laughed the whole way through and left smiling.", "positive"),
+    ("The plot makes no sense and the acting is worse.", "negative"),
+    ("A warm, funny story with a wonderful cast.", "positive"),
+    ("Two hours of my life that I will never get back.", "negative"),
+    ("Beautifully shot, and the ending moved me to tears.", "positive"),
+    ("Clumsy, loud and boring from start to finish.", "negative"),
+    ("One of the best films I have seen in years.", "positive"),
+    ("The jokes fall flat and the pacing drags.", "negative"),
+    ("Sharp writing and a brilliant lead performance.", "positive"),
+    ("A tired sequel that nobody asked for.", "negative"),
+    ("Charming, clever and full of heart.", "positive"),
+]
+CHOICES = [" positive", " negative"]  # each choice starts with its space
+items = [
+    (f"Review: {text}\nSentiment:", CHOICES, CHOICES.index(" " + label)) for text, label in REVIEWS
+]
 task = ChoiceTask(tokenizer, items, metric="margin")
 
+# The edit: head 5 of layer 3, copied from the fine-tune into the base.
 heads = [PartRef.head(layer=3, head=5)]
-swap = SwapEdit(donor, heads, donor_name="its-fine-tune")
+swap = SwapEdit(donor, heads, donor_name=FINE_TUNE)
 
-# controls: the same swap at other places, and random changes of the same size
-shams = location_shams(donor, target, heads, n=20, seed=0)
-shams += noise_shams(target, swap, n=10, seed=0)
+# The controls: the same swap at other heads, and random changes of the same size.
+shams = location_shams(donor, target, heads, n=8, seed=0)
+shams += noise_shams(target, swap, n=4, seed=0)
 
 result = Experiment(
-    target, task, name="head-swap-L3H5", part="attention_head", operation="swap",
+    target,
+    task,
+    name="head-swap-L3H5",
+    part="attention_head",
+    operation="swap",
+    source=FINE_TUNE,
+    target=BASE,
 ).run(swap, shams=shams, folds=3, recompile=True)
 
 print(result.summary())
 result.save("results/head_swap_L3H5.json")
 ```
 
-The target model is edited in place and restored after every arm.
+About half a minute on a desktop CPU:
+
+```text
+head-swap-L3H5: swap of attention_head, lvwerra/gpt2-imdb -> gpt2
+  valid: True
+  items: 12, item folds: 3, shams: 12
+  baseline mean 0.5172, treatment mean 0.5212
+  effect +0.0040  (95% CI +0.0020 to +0.0062, paired p = 0.004883)
+  sham effects: mean +0.0008, range -0.0012 to +0.0023; treatment against shams p = 0.07692
+```
+
+Read the last line first. Against the untouched model the swap looks clear (p = 0.005).
+Against its twelve shams it moved the score more than any of them, which is all twelve shams
+can say: p = 1/13. Twelve sentences make a demonstration, not a finding. The
+[quick start](https://lumi-node.github.io/model-garage/getting-started/quick-start/) goes through the output line by line and
+shows how to turn this into a real experiment.
 
 ## What every run checks
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Lumi-node/model-garage/main/docs/assets/figures/run-dark.svg">
+    <img src="https://raw.githubusercontent.com/Lumi-node/model-garage/main/docs/assets/figures/run-light.svg" alt="One run: baseline scored twice, identity edit, the treatment with read-back and restore, the sham edits, then the statistics and the result file" width="720">
+  </picture>
+</p>
 
 | Arm or check | What it shows |
 |---|---|
@@ -100,8 +191,8 @@ and the data behind each figure, are on the [studies pages](https://lumi-node.gi
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/figures/head-sets-dark.svg">
-    <img src="docs/assets/figures/head-sets-light.svg" alt="Share of the gap to the fine-tune closed by sets of 256 heads: most-changed 41.6%, twenty random sets 14.4% to 31.8%, least-changed 2.2%" width="720">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Lumi-node/model-garage/main/docs/assets/figures/head-sets-dark.svg">
+    <img src="https://raw.githubusercontent.com/Lumi-node/model-garage/main/docs/assets/figures/head-sets-light.svg" alt="Share of the gap to the fine-tune closed by sets of 256 heads: most-changed 41.6%, twenty random sets 14.4% to 31.8%, least-changed 2.2%" width="720">
   </picture>
 </p>
 
@@ -119,8 +210,8 @@ with each part (84 edits, 750 medical questions from three sources).
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/figures/sham-cloud-dark.svg">
-    <img src="docs/assets/figures/sham-cloud-light.svg" alt="The effect of one MLP swap, minus 0.052, sits inside the range of 25 sham edits, minus 0.131 to plus 0.057" width="720">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Lumi-node/model-garage/main/docs/assets/figures/sham-cloud-dark.svg">
+    <img src="https://raw.githubusercontent.com/Lumi-node/model-garage/main/docs/assets/figures/sham-cloud-light.svg" alt="The effect of one MLP swap, minus 0.052, sits inside the range of 25 sham edits, minus 0.131 to plus 0.057" width="720">
   </picture>
 </p>
 
@@ -131,6 +222,13 @@ three look significant against the baseline alone, and none stands out from its 
 both question sets.
 
 ## Parts and edits
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Lumi-node/model-garage/main/docs/assets/figures/edits-dark.svg">
+    <img src="https://raw.githubusercontent.com/Lumi-node/model-garage/main/docs/assets/figures/edits-light.svg" alt="The six edits on one part: swap copies it from a donor, exchange trades two parts, ablate sets it to zero, scale multiplies it, noise adds a random change, identity writes it back unchanged" width="720">
+  </picture>
+</p>
 
 | Part | Named as | What it owns |
 |---|---|---|
@@ -196,16 +294,16 @@ and DistilGPT-2 only.
 
 ## Earlier drafts
 
-Three early write-ups are in [research/](research/): hidden-state injection ("blades"), MoE
+Three early write-ups are in [research/](https://github.com/Lumi-node/model-garage/tree/main/research): hidden-state injection ("blades"), MoE
 router calibration and neuron sparsity. They are preliminary and have not been peer-reviewed. Two of the
 three headline results did not hold up, and each page says what stands and what does not.
 They predate the harness and are being re-run through it.
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). A new weight layout for the harness, or a study on a
+See [CONTRIBUTING.md](https://github.com/Lumi-node/model-garage/blob/main/CONTRIBUTING.md). A new weight layout for the harness, or a study on a
 new pair of models, is the most useful contribution.
 
 ## License
 
-Apache License 2.0. See [LICENSE](LICENSE).
+Apache License 2.0. See [LICENSE](https://github.com/Lumi-node/model-garage/blob/main/LICENSE).
