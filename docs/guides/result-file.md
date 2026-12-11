@@ -27,6 +27,8 @@ head-swap-L3H5 | swap of attention_head
 lvwerra/gpt2-imdb -> gpt2
 ```
 
+The output shown under each block is from one run. In your file the last digits may differ.
+
 If you ran the experiment yourself, the object `run()` returned has the same sections under
 the same names: `result.valid`, `result.checks`, `result.evidence`, `result.stats`.
 

@@ -154,7 +154,8 @@ head-swap-L3H5: swap of attention_head, lvwerra/gpt2-imdb -> gpt2
   sham effects: mean +0.0008, range -0.0012 to +0.0023; treatment against shams p = 0.07692
 ```
 
-Read the last line first. Against the untouched model the swap looks clear (p = 0.005).
+The last digits may differ on your machine. Read the last line first. Against the untouched
+model the swap looks clear (p = 0.005).
 Against its twelve shams it moved the score more than any of them, which is all twelve shams
 can say: p = 1/13. Twelve sentences make a demonstration, not a finding. The
 [quick start](https://lumi-node.github.io/model-garage/getting-started/quick-start/) goes through the output line by line and
