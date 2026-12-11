@@ -6,58 +6,43 @@
 pip install model-garage
 ```
 
-The surgery harness is in version 0.2.0, which is not on PyPI yet. Until it is, install
-from GitHub:
+This installs the surgery harness, the inspection tools and the `garage` command line,
+with PyTorch and Transformers.
 
-```bash
-pip install git+https://github.com/Lumi-node/model-garage.git
-```
-
-## With Optional Dependencies
-
-```bash
-# Development tools (pytest, ruff, mypy)
-pip install model-garage[dev]
-
-# TUI dashboard (Textual)
-pip install model-garage[dashboard]
-
-# Everything
-pip install model-garage[all]
-```
-
-## From Source
+## From source
 
 ```bash
 git clone https://github.com/Lumi-node/model-garage
 cd model-garage
 pip install -e ".[dev]"
+pytest
 ```
+
+The `dev` extra adds pytest, ruff and mypy. The tests download GPT-2 once (about 550 MB) and
+run on a CPU.
 
 ## Requirements
 
-- **Python** 3.10+
-- **PyTorch** 2.0+
-- **Transformers** 4.30+
+- **Python** 3.10 or later
+- **PyTorch** 2.0 or later
+- **Transformers** 4.30 or later
 
-!!! note "GPU Optional"
-    Model Garage works on CPU for small models (GPT-2, DistilBERT).
-    For larger models (Llama, Phi-4), a CUDA-capable GPU is recommended.
+A GPU is optional. GPT-2 and the 270M Gemma models run on a CPU. For models of a few
+billion parameters a CUDA GPU is recommended.
 
-## Verify Installation
+The inspection tools place a model across devices when the optional `accelerate` package is
+installed (`pip install accelerate`). Without it they load the model on one device.
+
+## Check the installation
 
 ```bash
-garage --help
+garage --version
+python -m model_garage.surgery.selfcheck gpt2
 ```
 
-Or from Python:
+The second command downloads GPT-2 and should end with `selfcheck: PASS`.
 
-```python
-import model_garage
-print(model_garage.__version__)
-```
+## Next
 
-## Next Steps
-
-- Follow the [Quick Start](quick-start.md) to perform your first model surgery
-- Read about [core concepts](concepts.md) behind Model Garage
+- [Quick start](quick-start.md): a head swap with its controls, in a few minutes.
+- [How it works](concepts.md): the method in six pictures.

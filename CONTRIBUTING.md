@@ -1,10 +1,72 @@
 # Contributing to Model Garage
 
-The most impactful contribution you can make is **adding support for a new model family**.
+The two most useful contributions are **a study on a new pair of models** and **a new weight
+layout for the surgery harness**.
 
-## Adding a New Model Family
+## Set up
 
-Model Garage uses `ModelDecomposer` classes to understand different architectures. To add a new family:
+```bash
+git clone https://github.com/Lumi-node/model-garage
+cd model-garage
+pip install -e ".[dev]"
+pytest
+```
+
+The surgery tests build tiny random models and download nothing. The tests of the
+inspection tools download GPT-2 once.
+
+## Before a pull request
+
+```bash
+ruff check src/
+ruff format src/ --check
+pytest
+```
+
+If you changed the documentation or a study's data:
+
+```bash
+pip install -e ".[docs]"
+python scripts/build_site_figures.py --check   # figures and numbers match the study data
+mkdocs build --strict
+```
+
+## A study on a new pair of models
+
+A study is an edit run through the harness on public models and public items, with its
+result files.
+
+1. Run the self-check on both models: `python -m model_garage.surgery.selfcheck <model>`.
+2. Run the edit with `Experiment.run`, with location shams and noise shams, on items from at
+   least two independent sources.
+3. Put the result data in `studies/<name>/data/` and the write-up in `docs/studies/`.
+
+Every figure and number on the site is generated from the files in `studies/` by
+`scripts/build_site_figures.py`. Do not type a result into a page.
+
+Words matter here. A result is called **established** only with a baseline, a sham control, a
+read-back that the edit was applied, and a second independent measurement. A result that
+falls short is reported with the evidence it has, and a result the controls took away is
+worth publishing as that.
+
+## A new weight layout for the harness
+
+The harness finds the weights each part owns in three layouts: `gpt2`, `llama` and `phi3`.
+A model that stores its attention or MLP weights differently needs a new one.
+
+- `src/model_garage/surgery/layout.py`: `detect_layout` recognises the model and records its
+  layers, heads and module names.
+- `src/model_garage/surgery/parts.py`: the slices of each tensor that a head, a key/value
+  group and a neuron own.
+- `tests/unit/_tiny.py`: a tiny random model of the new kind, so the unit tests cover it.
+- The self-check must pass on a real model of that layout. Add the model to
+  `studies/selfcheck/data/models.json` with its result.
+
+## A new model family for the inspection tools
+
+The older tools (`garage open`, `PyTorchExtractor`, `ModelRegistry`) use a `ModelDecomposer`
+for each model family. They are tested on GPT-2 and DistilGPT-2 only, so a decomposer for
+another family should come with a test that loads a small model of that family.
 
 ### 1. Create a decomposer
 
@@ -79,31 +141,9 @@ print(len(e.list_available_components()), 'components')
 "
 ```
 
-## Development Setup
+## Pull requests
 
-```bash
-git clone https://github.com/model-garage/model-garage
-cd model-garage
-pip install -e ".[dev]"
-```
-
-## Running Tests
-
-```bash
-pytest tests/
-```
-
-## Code Style
-
-We use `ruff` for linting:
-
-```bash
-ruff check src/
-ruff format src/
-```
-
-## Pull Request Guidelines
-
-- One PR per model family or feature
-- Include a test that loads a small model and extracts at least one component
-- Update the README's supported models table
+- One change per pull request.
+- A change to the harness comes with a test. A change to what a part owns comes with a
+  self-check result.
+- No result in the README or on the site without its data in `studies/`.

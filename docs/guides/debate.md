@@ -1,6 +1,8 @@
-# Self-Debate Chambers
+# Self-Debate
 
-Add multi-perspective reasoning to any model by splitting hidden states into divergent perspectives, processing them separately, and reconciling through learned gating.
+An experimental hook: the hidden state at one layer is split into two perturbed copies, which
+are merged again. It is here to experiment with and has no measured benefit. It is tested on
+GPT-2 and DistilGPT-2.
 
 ## Basic Usage
 
@@ -42,13 +44,13 @@ graph LR
     C --> E[Divergence]
     D --> F[Reconciliation]
     E --> F
-    F --> G[Enriched Output]
+    F --> G[Merged output]
 ```
 
 1. **Split** — The hidden state at the injection layer is duplicated
 2. **Diverge** — Each copy is perturbed differently (dropout, noise, scaling)
 3. **Process** — Both perspectives pass through the rest of the layer
-4. **Reconcile** — The two outputs are merged via gating, averaging, or learned combination
+4. **Reconcile** — The two outputs are merged by a gate, an average or fixed weights
 
 ## Divergence Methods
 
@@ -60,11 +62,14 @@ graph LR
 
 ## Reconciliation Methods
 
-| Method | Description | Quality |
-|--------|-------------|---------|
-| `gated` | Learned gating mechanism | Best (+8.9% vs identity) |
-| `average` | Simple mean of perspectives | Good baseline |
-| `weighted` | Fixed weighted combination | Manual control |
+| Method | Description |
+|--------|-------------|
+| `gated` | A sigmoid gate computed from both copies mixes them element by element. Its weights start at random values and the package does not train them |
+| `average` | The mean of the perspectives |
+| `weighted` | A fixed weighted combination |
+
+No method has a measured advantage. The earlier comparison between them used untrained gates
+and single sampled runs.
 
 ## Inspecting Debate Results
 
@@ -74,11 +79,8 @@ for round_info in info:
     print(f"Cosine similarity: {round_info['cosine_similarity']:.4f}")
 ```
 
-The cosine similarity between perspectives tells you how much the debate created genuine diversity:
-
-- **> 0.99** — Perspectives are nearly identical (increase divergence strength)
-- **0.90 - 0.99** — Healthy divergence with maintained coherence
-- **< 0.90** — Strong divergence (may impact fluency)
+The cosine similarity between the two copies says how far apart the perturbation pushed
+them: 1.0 means they are identical.
 
 ## Configuration
 

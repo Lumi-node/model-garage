@@ -1,6 +1,8 @@
 # Layer Injection
 
-Insert custom processing between any two layers without modifying the model. Injections are applied as context managers and clean up automatically.
+Insert processing between two layers at run time, without changing the weights. Injections
+are context managers and are removed when the block exits. These tools are tested on GPT-2
+and DistilGPT-2.
 
 ## Scaling Injection
 
@@ -47,30 +49,23 @@ with LayerInjector(model) as injector:
     output = model(input_ids)
 ```
 
-## Blade Injection
+## Self-debate
 
-Blades are hidden state modifications taken from one model and injected into another. See the [Blades research page](../research/blades.md) for the experiments.
-
-!!! warning "Status, December 2026: preliminary and not peer-reviewed"
-    The rules listed below come from the January 2026 experiments, which used untrained connectors, single sampled runs and no sham control. They are hypotheses to test, not established results.
+`SelfDebate` splits the hidden state at one layer into several perturbed copies and merges
+them again. The [self-debate guide](debate.md) describes it.
 
 ```python
 from model_garage.inject.debate import SelfDebate
 
-# Use gated injection for best results (+8.9% over identity)
 with SelfDebate(model, layer_idx=6, reconciliation_method="gated"):
     output = model.generate(input_ids, max_new_tokens=50)
 ```
 
-### The 7 Rules of Blade Injection
-
-1. **N-4 Layer Rule** — Inject at layer N-4 (87.5% depth) for best results
-2. **Same-Dimension Requirement** — Source and target must share hidden dimensions
-3. **Capability Gap Principle** — Benefit is proportional to the gap between source and target
-4. **Gated > Identity** — Learned gating outperforms direct injection by +8.9%
-5. **Same-Domain Synergy** — Multiple blades from the same domain synergize (+27.8%)
-6. **MoE Router Control** — Router bias enables domain-selective expert activation
-7. **FFN Projection Works** — High-dimensional FFN outputs can be projected down
+!!! warning "No measured benefit"
+    The January 2026 experiments on hidden-state injection used untrained connectors, single
+    sampled runs and no sham control, and their gains did not hold on replication. The
+    [research page](../research/blades.md) has the record. Compare any injection against a
+    baseline and against a random change of the same size.
 
 ## Multiple Injections
 
@@ -80,18 +75,12 @@ Stack multiple injections in a single context:
 with LayerInjector(model) as injector:
     injector.inject_scaling("transformer.h.4", scale=1.1)
     injector.inject_scaling("transformer.h.8", scale=0.85)
-    injector.inject_custom_layer("transformer.h.6", my_adapter)
+    injector.inject_custom_layer("transformer.h.6", ActivationNoise(std=0.02))
     output = model(input_ids)
-```
-
-## CLI
-
-```bash
-# Not yet exposed via CLI — use Python API
 ```
 
 ## Next Steps
 
-- Learn about [Self-Debate](debate.md) chambers for multi-perspective reasoning
-- Read the [Blades paper](../research/blades.md) for capability transfer methodology
-- [Analyze](analysis.md) injection effects with activation capture
+- [Analyze](analysis.md) what an injection does to the activations
+- [Self-debate](debate.md): several perturbed copies of one hidden state
+- [Surgery harness](surgery.md): edit the weights instead, with controls

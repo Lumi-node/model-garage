@@ -52,10 +52,10 @@ If you use these findings or Model Garage in your research:
 }
 ```
 
-## Pretrained Artifacts
+## Files from this work
 
-The research directory includes pretrained components ready for use:
+Kept in the repository as a record. None has been evaluated.
 
-- **[Extracted Components](https://github.com/Lumi-node/model-garage/tree/main/research/extracted-components)** — Pre-extracted attention heads and FFN modules
-- **[Pretrained Blades](https://github.com/Lumi-node/model-garage/tree/main/research/pretrained-blades)** — SAE-trained blades for capability injection
-- **[Blade Principles](blades.md#the-7-rules)** — Validated rules for capability transfer
+- **[Extracted component](https://github.com/Lumi-node/model-garage/tree/main/research/extracted-components)**: the attention module of GPT-2 layer 6, as weights
+- **[Sparse autoencoder weights](https://github.com/Lumi-node/model-garage/tree/main/research/pretrained-blades)**: five autoencoders on GPT-2 hidden states
+- **[Blade principles](blades.md)**: the January 2026 working hypotheses, not established

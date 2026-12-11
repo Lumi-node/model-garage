@@ -1,6 +1,8 @@
-# Model Composition
+# Comparing Models
 
-Register multiple models in the registry and find compatible parts for building hybrid architectures.
+Register models and compare their parts by type and size. The comparison is of shapes only:
+it says which parts could hold each other's weights, not what a swap would do. To swap a
+part and measure the result, use the [surgery harness](surgery.md).
 
 ## Register Models
 
@@ -32,29 +34,23 @@ print(f"Layers: {comparison['num_layers']}")
 print(f"Compatible parts: {comparison['compatible_parts']}")
 ```
 
-Two components are **compatible** when they share the same:
-
-- Input dimension
-- Output dimension
-- Component type (attention, FFN, etc.)
-
-## Finding Compatible Parts
+`compatible_parts` groups what the two models share:
 
 ```python
-for part in comparison['compatible_parts']:
-    print(f"  {part['type']}: {part['name_a']} <-> {part['name_b']}")
+for kind, parts in comparison["compatible_parts"].items():
+    print(f"  {kind}: {parts}")
 ```
 
-!!! warning "Same-Dimension Requirement"
-    Components from models with different hidden dimensions cannot be directly swapped.
-    See the [Blades paper](../research/blades.md) for projection-based alternatives (Rule 7: FFN Projection Works).
+!!! warning "Same shape is not the same thing as interchangeable"
+    Parts of two models with the same hidden size have matching shapes. Whether one works in
+    the other's place is a question for an experiment with controls.
 
 ## ModelSpec Inspection
 
 Explore what's inside a registered model:
 
 ```python
-spec = registry.get("gpt2")
+spec = registry.get_spec("gpt2")
 
 for name, part in spec.parts.items():
     print(f"{name}: {part.part_type.value}")
@@ -65,18 +61,10 @@ for name, part in spec.parts.items():
 ## CLI
 
 ```bash
-# Compare two models
 garage compare gpt2 distilgpt2
-
-# List registered models
-garage registry list
-
-# Register a new model
-garage registry add microsoft/phi-2
 ```
 
 ## Next Steps
 
-- [Extract](extraction.md) compatible components for transplant
-- [Inject](injection.md) extracted parts into a target model
-- Read about [capability transfer principles](../research/blades.md)
+- [Extract](extraction.md) a component as a module
+- [Surgery harness](surgery.md): swap a part between two models of one shape and measure it

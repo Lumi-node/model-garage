@@ -1,6 +1,8 @@
 # Component Extraction
 
-Pull real `nn.Module` components from any supported transformer model. Extracted components retain their full parameters and can be run, analyzed, saved, or transplanted into another model.
+Pull a component out of a model as an `nn.Module` with its parameters, to run, inspect or save
+it on its own. These tools are tested on GPT-2 and DistilGPT-2. To move weights between two
+models and measure the result, use the [surgery harness](surgery.md).
 
 ## Basic Extraction
 
@@ -18,31 +20,35 @@ print(f"Hidden size: {extractor.get_hidden_size()}")
 
 ## Extract Specific Components
 
-### Attention Heads
+### Attention
 
 ```python
+import torch
+
 attn = extractor.extract_component("self_attention", layer_idx=6)
 print(f"Parameters: {sum(p.numel() for p in attn.parameters()):,}")
 
-# It's a real module — run it
+# It is a real module: run it on a hidden state of the model's width
+device = next(attn.parameters()).device
+hidden_states = torch.randn(1, 16, extractor.get_hidden_size(), device=device)
 output = attn.module(hidden_states)
 ```
 
 ### Feed-Forward Networks
 
 ```python
-ffn = extractor.extract_component("ffn", layer_idx=6)
+ffn = extractor.extract_component("feed_forward", layer_idx=6)
 ```
 
 ### Embeddings
 
 ```python
-embed = extractor.extract_component("embedding")
+embed = extractor.extract_component("embeddings")
 ```
 
 ## Testing Extracted Components
 
-Always verify that extracted components produce valid outputs:
+Check that an extracted component runs and gives an output of the right shape:
 
 ```python
 from model_garage.extract.pytorch import ComponentTester
@@ -57,8 +63,8 @@ print(f"Output shape: {result['output_shape']}")
 
 ```python
 components = extractor.list_available_components()
-for comp in components:
-    print(f"  {comp['name']}: {comp['type']} (layer {comp.get('layer', 'N/A')})")
+for name, spec in components.items():
+    print(f"  {name}: {spec.component_type} at {spec.module_path}")
 ```
 
 ## Architecture Patterns
@@ -87,29 +93,27 @@ garage extract gpt2 --layer 6 --component self_attention
 # Extract all components from a layer
 garage extract gpt2 --layer 6
 
-# Extract from any supported model
-garage extract microsoft/phi-2 --layer 12 --component self_attention
+# List every component
+garage extract gpt2 --all
 ```
 
 ## Saving & Loading Components
 
-Extracted components can be saved and reloaded:
+Save the weights of an extracted component and load them again:
 
 ```python
-import torch
-
-# Save
-torch.save({
-    'module': attn.module.state_dict(),
-    'spec': attn.spec,
-}, 'gpt2_attn_L6.pt')
+torch.save(attn.module.state_dict(), "gpt2_attn_L6.pt")
 
 # Load later
-checkpoint = torch.load('gpt2_attn_L6.pt')
+state = torch.load("gpt2_attn_L6.pt")
+attn.module.load_state_dict(state)
 ```
+
+On the command line, `garage extract gpt2 --layer 6 --component self_attention --output out/`
+writes the same file.
 
 ## Next Steps
 
-- [Inject](injection.md) extracted components into other models
-- [Analyze](analysis.md) component behavior with activation capture
-- [Compose](composition.md) hybrid models from extracted parts
+- [Inject](injection.md) a change between two layers at run time
+- [Analyze](analysis.md) activations layer by layer
+- [Compare](composition.md) the parts of two models

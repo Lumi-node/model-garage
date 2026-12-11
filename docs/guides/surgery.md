@@ -10,6 +10,8 @@ instead of published.
 
 ## What a run contains
 
+--8<-- "overrides/partials/figures/diagram_run.html"
+
 | Arm or check | What it shows |
 |---|---|
 | **Baseline**, scored twice | The untouched model's score, and how much the scorer moves on its own |
@@ -32,7 +34,13 @@ check failed. Two cases are invalid even though every arm ran cleanly:
   and counted in `checks.shams_that_changed_nothing`; a run whose shams all changed nothing
   has `evidence.sham_control: false`.
 
+The two kinds of sham answer different questions:
+
+--8<-- "overrides/partials/figures/diagram_controls.html"
+
 ## A head swap
+
+--8<-- "overrides/partials/figures/diagram_swap.html"
 
 ```python
 import torch
@@ -66,9 +74,14 @@ result.save("results/head_swap_L3H5.json")
 The target model is edited in place and restored after every arm. If an arm leaves it
 changed, the run stops with `SurgeryIntegrityError`.
 
+A version of this with two small public models, which runs on a CPU in about half a minute,
+is in the [quick start](../getting-started/quick-start.md).
+
 ## Parts
 
 `PartRef` names a part; the harness resolves it to the exact weights the part owns.
+
+--8<-- "overrides/partials/figures/diagram_head_weights.html"
 
 | Constructor | Part |
 |---|---|
@@ -91,6 +104,8 @@ Two facts travel with a resolved part as notes, and end up in the result file:
   swapping one swaps the other.
 
 ## Edits
+
+--8<-- "overrides/partials/figures/diagram_edits.html"
 
 | Edit | What it does |
 |---|---|

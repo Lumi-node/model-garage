@@ -1,122 +1,120 @@
-# CLI Reference
+# Command line
 
-Model Garage has a command line built with [Typer](https://typer.tiangolo.com/) and [Rich](https://rich.readthedocs.io/).
-
-## Installation
-
-The CLI is installed automatically with the package:
+The `garage` command inspects a model from the terminal. It is installed with the package
+and is tested on GPT-2 and DistilGPT-2.
 
 ```bash
 pip install model-garage
 garage --help
 ```
 
-## Commands
+To edit weights, use the [surgery harness](surgery.md) from Python. To check that the
+harness slices a model correctly:
 
-### `garage open`
+```bash
+python -m model_garage.surgery.selfcheck gpt2
+```
 
-Load and display a model's architecture card.
+## `garage open`
+
+Load a model and print its architecture card.
 
 ```bash
 garage open gpt2
-garage open microsoft/phi-2
-garage open meta-llama/Llama-2-7b-hf
 ```
 
-Shows:
-
-- Model family and architecture type
-- Parameter count and layer structure
-- Hidden dimensions, attention heads, vocabulary size
-- Extractable component summary
-
-### `garage extract`
-
-Extract components from a model.
-
-```bash
-# Extract attention from a specific layer
-garage extract gpt2 --layer 6 --component self_attention
-
-# Extract FFN from layer 3
-garage extract gpt2 --layer 3 --component ffn
-
-# Extract all components from a layer
-garage extract gpt2 --layer 6
+```text
+                   gpt2
+┌────────────────────┬───────────────────┐
+│  Architecture      │  GPT2LMHeadModel  │
+│  Hidden Size       │  768              │
+│  Num Layers        │  12               │
+│  Num Heads         │  12               │
+│  Vocab Size        │  50,257           │
+│  Max Position      │  1,024            │
+│  Device            │  cpu              │
+│  Dtype             │  torch.float32    │
+│  Total Params      │  124,439,808      │
+│  Trainable Params  │  124,439,808      │
+└────────────────────┴───────────────────┘
 ```
-
-**Options:**
 
 | Flag | Description |
 |------|-------------|
-| `--layer`, `-l` | Layer index to extract from |
-| `--component`, `-c` | Component type: `self_attention`, `ffn`, `embedding`, `layer_norm` |
-| `--output`, `-o` | Output path for saved component |
+| `--device`, `-d` | `auto` (default), `cuda` or `cpu` |
 
-### `garage analyze`
+## `garage extract`
 
-Analyze activations for a given prompt.
+List a model's components, or extract one.
+
+```bash
+garage extract gpt2 --all
+garage extract gpt2 --layer 6
+garage extract gpt2 --layer 6 --component self_attention --output out/
+```
+
+```text
+4 components from layer 6
+  self_attention: 2,362,368 params
+  feed_forward: 4,722,432 params
+  input_norm: 1,536 params
+  post_attn_norm: 1,536 params
+```
+
+| Flag | Description |
+|------|-------------|
+| `--all` | List every component |
+| `--layer`, `-l` | Layer index |
+| `--component`, `-c` | `self_attention`, `feed_forward`, `input_norm` or `post_attn_norm` |
+| `--output`, `-o` | Directory to save the extracted weights in |
+
+## `garage analyze`
+
+Run one prompt and print the mean, standard deviation and sparsity of every layer's output.
 
 ```bash
 garage analyze gpt2 --prompt "The meaning of life is"
-garage analyze microsoft/phi-2 --prompt "Hello world" --layers 0,6,11
 ```
 
-Shows activation statistics per layer: mean, std, sparsity, and entropy.
-
-**Options:**
+```text
+          Activation Analysis
+┏━━━━━━━┳━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━━┓
+┃ Layer ┃   Mean ┃     Std ┃ Sparsity ┃
+┡━━━━━━━╇━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━━┩
+│ 0     │ 0.0422 │  2.7771 │    0.00% │
+│ 1     │ 0.1891 │ 10.4171 │    0.00% │
+│ 2     │ 0.8068 │ 41.4141 │    0.00% │
+│ ...   │        │         │          │
+│ 11    │ 0.0514 │ 15.6607 │    0.00% │
+└───────┴────────┴─────────┴──────────┘
+```
 
 | Flag | Description |
 |------|-------------|
-| `--prompt`, `-p` | Input text to analyze |
-| `--layers` | Comma-separated layer indices (default: all) |
+| `--prompt`, `-p` | The input text |
 
-### `garage compare`
+## `garage compare`
 
-Compare two model architectures and find compatible parts.
+Compare the shapes of two models.
 
 ```bash
 garage compare gpt2 distilgpt2
-garage compare microsoft/phi-2 microsoft/phi-1_5
 ```
 
-Shows dimension comparison, layer counts, and lists compatible components.
+```text
+      Architecture Comparison
+┏━━━━━━━━━━━━━┳━━━━━━━┳━━━━━━━━━━━━┓
+┃ Property    ┃  gpt2 ┃ distilgpt2 ┃
+┡━━━━━━━━━━━━━╇━━━━━━━╇━━━━━━━━━━━━┩
+│ Families    │  gpt2 │       gpt2 │
+│ Hidden Dims │   768 │        768 │
+│ Num Layers  │    12 │          6 │
+│ Num Heads   │    12 │         12 │
+│ Vocab Sizes │ 50257 │      50257 │
+└─────────────┴───────┴────────────┘
 
-### `garage registry list`
-
-List all models registered in the local registry.
-
-```bash
-garage registry list
+Same hidden size: parts of the two models have matching shapes.
 ```
 
-### `garage registry add`
-
-Decompose and register a model.
-
-```bash
-garage registry add gpt2
-garage registry add microsoft/phi-2
-```
-
-## Output Examples
-
-<figure markdown="span">
-  ![garage open](../assets/screenshots/model_card.svg){ width="500" loading=lazy }
-  <figcaption>garage open gpt2</figcaption>
-</figure>
-
-<figure markdown="span">
-  ![garage extract](../assets/screenshots/extract.svg){ width="600" loading=lazy }
-  <figcaption>garage extract gpt2 --layer 6 --component self_attention</figcaption>
-</figure>
-
-<figure markdown="span">
-  ![garage analyze](../assets/screenshots/analyze.svg){ width="580" loading=lazy }
-  <figcaption>garage analyze gpt2</figcaption>
-</figure>
-
-<figure markdown="span">
-  ![garage compare](../assets/screenshots/compare.svg){ width="500" loading=lazy }
-  <figcaption>garage compare gpt2 distilgpt2</figcaption>
-</figure>
+The comparison is of shapes only. What a swap between two models does is a question for the
+[surgery harness](surgery.md).

@@ -1,20 +1,28 @@
 # Activation Analysis
 
-Capture and inspect hidden states at any layer. Understand what each layer contributes through activation statistics, entropy measurement, and sparsity analysis.
+Capture the hidden state at any layer and read its statistics. These tools are tested on
+GPT-2 and DistilGPT-2.
 
 ## Hook-Based Capture
 
 The low-level API uses hooks to intercept the forward pass:
 
 ```python
+import torch
 from model_garage.core.hooks import HookManager
+from model_garage.core.loader import quick_load
 from model_garage.core.tensor import TensorUtils
 
-with HookManager(model) as hooks:
-    hooks.register_capture_hook("model.layers.15", hook_name="layer_15")
-    model(input_ids)
+model, tokenizer, info = quick_load("gpt2")
+input_ids = tokenizer("The meaning of life is", return_tensors="pt").input_ids
+input_ids = input_ids.to(next(model.parameters()).device)
 
-    data = hooks.get_captured("layer_15")
+with HookManager(model) as hooks:
+    hooks.register_capture_hook("transformer.h.6", hook_name="layer_6")
+    with torch.no_grad():
+        model(input_ids)
+
+    data = hooks.get_captured("layer_6")
     stats = TensorUtils.stats(data["output"])
     print(f"Mean: {stats['mean']:.4f}")
     print(f"Std:  {stats['std']:.4f}")
@@ -47,17 +55,20 @@ for name, snap in snapshots.items():
 ```python
 from model_garage.core.tensor import TensorUtils
 
-# Full statistics
-stats = TensorUtils.stats(tensor)
-# Returns: mean, std, min, max, sparsity, norm, shape
+hidden_a = snapshots["transformer.h.6"].hidden_states
+hidden_b = snapshots["transformer.h.11"].hidden_states
 
-# Cosine similarity between two hidden states
-similarity = TensorUtils.cosine_sim(hidden_a, hidden_b)
+# Statistics of one tensor: shape, dtype, device, mean, std, min, max, sparsity
+stats = TensorUtils.stats(hidden_a)
+
+# Cosine similarity and distance between two hidden states
+similarity = TensorUtils.cosine_similarity(hidden_a, hidden_b)
+distance = TensorUtils.l2_distance(hidden_a, hidden_b)
 ```
 
 ## Layer-by-Layer Analysis
 
-Capture every layer to understand the transformation pipeline:
+Capture every layer:
 
 ```python
 all_layers = [f"transformer.h.{i}" for i in range(model.config.n_layer)]
@@ -65,32 +76,20 @@ all_layers = [f"transformer.h.{i}" for i in range(model.config.n_layer)]
 capture = SnapshotCapture(model)
 snapshots = capture.run(input_ids, layers=all_layers)
 
-# Plot sparsity progression
 for name, snap in snapshots.items():
-    layer_num = int(name.split('.')[-1])
-    bar = '#' * int(snap.sparsity * 50)
-    print(f"  Layer {layer_num:2d}: {bar} {snap.sparsity:.1%}")
+    layer_num = int(name.split(".")[-1])
+    print(f"  Layer {layer_num:2d}: mean {snap.mean_activation:+.4f}, std {snap.std_activation:.4f}")
 ```
 
 ## CLI
 
 ```bash
-# Analyze activations for a prompt
+# Mean, standard deviation and sparsity of every layer's output for a prompt
 garage analyze gpt2 --prompt "The meaning of life is"
-
-# Analyze specific layers
-garage analyze gpt2 --prompt "Hello world" --layers 0,6,11
 ```
-
-## Use Cases
-
-- **Interpretability** — Understand what each layer learns
-- **Debugging** — Find layers producing anomalous activations
-- **Pruning** — Identify high-sparsity layers that can be compressed
-- **Research** — Validate hypotheses about model behavior (see [Sparse Pathways](../research/sparse-pathways.md))
 
 ## Next Steps
 
-- [Extract](extraction.md) components from interesting layers
-- [Inject](injection.md) modifications and measure their effect
-- Read the [Sparse Pathways paper](../research/sparse-pathways.md) for domain-specific neuron analysis
+- [Extract](extraction.md) a component from a layer
+- [Inject](injection.md) a change and capture what it does
+- [Surgery harness](surgery.md): edit the weights and measure the result with controls

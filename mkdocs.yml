@@ -112,16 +112,17 @@ nav:
   - Home: index.md
   - Getting Started:
     - Installation: getting-started/installation.md
-    - Quick Start: getting-started/quick-start.md
-    - Concepts: getting-started/concepts.md
+    - Quick start: getting-started/quick-start.md
+    - How it works: getting-started/concepts.md
   - Guides:
-    - Extraction: guides/extraction.md
-    - Injection: guides/injection.md
-    - Analysis: guides/analysis.md
-    - Composition: guides/composition.md
-    - Surgery Harness: guides/surgery.md
-    - Self-Debate: guides/debate.md
-    - CLI Reference: guides/cli.md
+    - Surgery harness: guides/surgery.md
+    - Inspection tools:
+      - Extraction: guides/extraction.md
+      - Injection: guides/injection.md
+      - Analysis: guides/analysis.md
+      - Comparing models: guides/composition.md
+      - Self-debate: guides/debate.md
+    - Command line: guides/cli.md
   - Studies:
     - Overview: studies/index.md
     - "Where a fine-tune's change sits": studies/phi35-mediphi-head-swap.md
