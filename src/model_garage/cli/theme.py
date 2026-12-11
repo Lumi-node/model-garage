@@ -80,11 +80,16 @@ def print_parts_table(parts: dict, title: str = "Components"):
     }
 
     for name, part in parts.items():
-        part_type = (
-            part.part_type.value if hasattr(part.part_type, "value") else str(part.part_type)
-        )
+        # A registry PartSpec has part_type and layer_idx. An extractor ComponentSpec has
+        # component_type, and its layer is the number at the end of its name.
+        kind = getattr(part, "part_type", None) or getattr(part, "component_type", "")
+        part_type = kind.value if hasattr(kind, "value") else str(kind)
         style = type_styles.get(part_type, "white")
-        layer = str(part.layer_idx) if part.layer_idx is not None else "-"
+        layer_idx = getattr(part, "layer_idx", None)
+        suffix = name.rsplit(".", 1)[-1]
+        if layer_idx is None and "." in name and suffix.isdigit():
+            layer_idx = int(suffix)
+        layer = "-" if layer_idx is None else str(layer_idx)
         dims = f"{part.input_dim} -> {part.output_dim}"
         table.add_row(name, f"[{style}]{part_type}[/{style}]", layer, dims)
 
