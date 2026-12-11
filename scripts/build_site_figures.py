@@ -437,6 +437,9 @@ def code_sample() -> str:
     from pygments.lexers import PythonLexer
 
     body = highlight(CODE, PythonLexer(), HtmlFormatter(nowrap=True, classprefix="mgk-"))
+    # Pygments 2.19 escapes quotes in element text and 2.21 does not. Both forms render
+    # the same, so write the unescaped one: --check then passes whichever version ran.
+    body = body.replace("&quot;", '"').replace("&#39;", "'")
     return f'<pre class="mg-code"><code>{body.rstrip()}</code></pre>\n'
 
 

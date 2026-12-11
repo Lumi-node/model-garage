@@ -40,7 +40,11 @@ class ModelLoader:
         self.device = device
 
     def load(
-        self, model_id: str, load_tokenizer: bool = True, dtype: torch.dtype | None = None, **kwargs
+        self,
+        model_id: str,
+        load_tokenizer: bool = True,
+        dtype: torch.dtype | None = None,
+        **kwargs: Any,
     ) -> tuple[Any, Any | None, dict[str, Any]]:
         """
         Load a model and optionally its tokenizer.

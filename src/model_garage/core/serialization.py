@@ -8,6 +8,7 @@ import json
 from dataclasses import asdict, dataclass
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 import torch
 
@@ -38,7 +39,7 @@ def save_component(
     component: torch.nn.Module | torch.Tensor | dict[str, torch.Tensor],
     path: str | Path,
     metadata: ComponentMetadata | None = None,
-    **extra_metadata,
+    **extra_metadata: Any,
 ) -> Path:
     """
     Save a component with metadata.
