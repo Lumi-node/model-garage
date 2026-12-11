@@ -1,89 +1,130 @@
-# Core Concepts
+# How it works
 
-Model Garage treats neural networks as machines with accessible, modifiable parts. This page explains the key abstractions.
+Six pictures, in the order a new reader asks the questions.
 
-## The Garage Metaphor
+## 1. What is inside a model?
 
-Every tool in Model Garage maps to a mechanic's toolkit:
+--8<-- "overrides/partials/figures/diagram_parts.html"
 
-| Garage Tool | Mechanic's Equivalent | What It Does |
-|---|---|---|
-| **Core** (loader, hooks, tensor) | Central air compressor | Powers everything else |
-| **Extractors** | Wrenches & socket sets | Pull components out of models |
-| **Injectors** | Pneumatic tools | Install new parts mid-layer |
-| **Analyzers** | Diagnostic scanner (OBD-II) | Read what each component is doing |
-| **Composers** | Engine build bench | Assemble hybrids from extracted parts |
-| **Registry** | Parts catalog | Track what you have and where it came from |
-| **Snapshots** | High-speed camera | Capture hidden states in motion |
-
-## Architecture
-
-```mermaid
-graph TD
-    A[ModelLoader] --> B[Model + Tokenizer]
-    B --> C[ModelRegistry]
-    C --> D[ModelSpec]
-    D --> E[Extract]
-    D --> F[Inject]
-    D --> G[Analyze]
-    D --> H[Compose]
-    E --> I[nn.Module Components]
-    F --> J[Modified Forward Pass]
-    G --> K[Activation Stats]
-    H --> L[Hybrid Model]
-```
-
-## Key Objects
-
-### ModelLoader
-
-Loads any HuggingFace model by name or path. Returns the model, tokenizer, and metadata.
+A transformer language model is a stack of identical layers between an embedding and an
+output head. Each layer has a row of attention heads and an MLP. Those are the parts Model
+Garage edits. Each one is named in a line of code:
 
 ```python
-loader = ModelLoader()
-model, tokenizer, info = loader.load("gpt2")
+from model_garage.surgery import PartRef
+
+PartRef.head(layer=12, head=7)        # one attention head
+PartRef.neuron(layer=12, neuron=15)   # one MLP neuron
+PartRef.mlp(layer=12)                 # the whole MLP block of a layer
+PartRef.whole_layer(12)               # everything in the layer
 ```
 
-### ModelSpec
+## 2. What is a part, in the weights?
 
-A decomposition of a model into named parts with metadata: dimensions, layer indices, component types. Created by `ModelRegistry.register()`.
+--8<-- "overrides/partials/figures/diagram_head_weights.html"
 
-### PartSpec
+A model's weights are a few hundred matrices, and an attention head is not one of them. A
+layer has one query matrix, one key matrix, one value matrix and one output matrix, shared
+by all its heads. Each head owns a band of each:
 
-Describes a single extractable component: its type (attention, FFN, embedding, norm), dimensions, and module path within the model.
+- **Rows of the query, key and value matrices.** They compute this head's queries, keys and
+  values from the layer's input.
+- **Columns of the output matrix.** They read this head's result back into the model.
 
-### PyTorchExtractor
+A neuron is the same idea in the MLP: one row of the matrix going in and one column of the
+matrix coming out.
 
-The extraction engine. Given a model identifier, it loads the model and uses architecture patterns to locate and extract individual components as standalone `nn.Module` objects.
+`resolve` shows the exact slices a part owns in a given model:
 
-### LayerInjector
+```python
+from transformers import AutoModelForCausalLM
+from model_garage.surgery import PartRef, resolve
 
-A context manager that temporarily modifies a model's forward pass. Supports:
+model = AutoModelForCausalLM.from_pretrained("gpt2")
+part = resolve(model, PartRef.head(layer=3, head=5))
+for s in part.slices:
+    print(s.role, s.label)
+```
 
-- **Scaling** — multiply activations by a constant
-- **Custom layers** — insert an arbitrary `nn.Module` between layers
-- **Blades** — inject pre-trained hidden state modifications
+```text
+q transformer.h.3.attn.c_attn.weight[:, 320:384]
+q transformer.h.3.attn.c_attn.bias[320:384]
+o transformer.h.3.attn.c_proj.weight[320:384, :]
+k transformer.h.3.attn.c_attn.weight[:, 1088:1152]
+k transformer.h.3.attn.c_attn.bias[1088:1152]
+v transformer.h.3.attn.c_attn.weight[:, 1856:1920]
+v transformer.h.3.attn.c_attn.bias[1856:1920]
+```
 
-### HookManager
+GPT-2 keeps its query, key and value matrices side by side in one tensor, `c_attn`, and
+stores it the other way round from the picture, so the head's bands are columns there. The
+harness knows three such layouts and finds the same slices in each. What a part does *not*
+own travels with it too: `part.notes` says here that the output bias is shared by every head
+of the layer and is not part of the edit.
 
-Low-level hook registration for capturing intermediate activations during forward passes. Used internally by analyzers and snapshot capture.
+## 3. What does a swap do?
 
-### SnapshotCapture
+--8<-- "overrides/partials/figures/diagram_swap.html"
 
-High-level API for capturing hidden states at specified layers. Returns statistics like mean activation, sparsity, and entropy.
+A swap copies a part from a **donor** model into the same place in a **target** model. The
+two must have the same architecture and size: a base model and its fine-tune, or two
+fine-tunes of one base. Nothing is trained.
 
-## Component Types
+Three things are checked on every swap:
 
-Model Garage recognizes these component types in transformer architectures:
+- **Read back.** The target's part is compared with the donor's after the write, and again
+  after scoring.
+- **Nothing else changed.** Every weight tensor the edit did not name must keep its
+  checksum.
+- **Restored.** After scoring, the target is put back, and that is checked as well.
 
-| Type | Description | Example Module Path |
-|------|-------------|-------------------|
-| `self_attention` | Multi-head attention mechanism | `transformer.h.6.attn` |
-| `ffn` | Feed-forward network (MLP) | `transformer.h.6.mlp` |
-| `embedding` | Token + position embeddings | `transformer.wte` |
-| `layer_norm` | Normalization layers | `transformer.h.6.ln_1` |
-| `lm_head` | Output projection to vocabulary | `lm_head` |
+## 4. What else can be done to a part?
 
-## Supported Model Families
+--8<-- "overrides/partials/figures/diagram_edits.html"
 
-Each model family has a `ModelDecomposer` that maps its architecture. The test suite exercises GPT-2 and DistilGPT-2; the other families have mappings that have not been tested end to end. The [surgery harness](../guides/surgery.md) has its own, stricter check: it has passed its self-check on seven models with three weight layouts, listed on the [home page](../index.md). To add a family, see [contributing](../contributing.md).
+Six edits, all with the same three checks. Each can be applied, read back and undone on its
+own, without the experiment runner.
+
+## 5. How do I know the edit meant anything?
+
+--8<-- "overrides/partials/figures/diagram_controls.html"
+
+Almost any change to a model moves its score a little. A swap that lowers a benchmark by a
+point has shown nothing until it is compared with changes that should *not* carry its
+effect. Those are sham edits, and there are two kinds:
+
+- A **location sham** makes the same swap at other places. If those do as much, the effect
+  does not belong to the parts you chose.
+- A **noise sham** changes the same places by the same amount in a random direction. If
+  that does as much, the effect does not come from what the donor learned.
+
+The [second study](../studies/gemma-270m-layer9-swaps.md) is a worked case: a swap that is
+significant against the untouched model (p = 0.0001) and ordinary among its shams (p = 0.38).
+
+## 6. What happens in one run?
+
+--8<-- "overrides/partials/figures/diagram_run.html"
+
+`Experiment.run` does all of this for one edit and writes a result file. A run is **valid**
+only if every check passed. An edit that wrote the values that were already there makes the
+run invalid even though nothing crashed, and a sham that changed nothing is not counted as a
+control.
+
+A valid run is one measurement. A result is called **established** only when it also holds
+on a second, independent set of items. The [studies](../studies/index.md) say which results
+have reached that bar and which have not.
+
+## Next
+
+- [Quick start](quick-start.md): run a head swap with its controls in a few minutes.
+- [Surgery guide](../guides/surgery.md): every part, edit, task and option.
+
+## The inspection tools
+
+The package began as a set of smaller tools for looking inside a model, and they are still
+in it: `ModelLoader`, `ModelRegistry`, `PyTorchExtractor`, `LayerInjector`, `HookManager`
+and `SnapshotCapture`, and the `garage` command line. They do not edit weights and have no
+controls. Their tests run on GPT-2 and DistilGPT-2 only; the other model families have
+mappings that have not been tested end to end. See the guides on
+[extraction](../guides/extraction.md), [injection](../guides/injection.md),
+[analysis](../guides/analysis.md) and [composition](../guides/composition.md).

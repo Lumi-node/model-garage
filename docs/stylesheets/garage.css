@@ -485,6 +485,78 @@
   fill: var(--mg-text-3);
 }
 
+/* the explainer diagrams (same generator; mirrored in its STYLE for the stand-alone files) */
+.mgd-mat {
+  fill: var(--mg-raised);
+  stroke: var(--mg-text-2);
+  stroke-width: 1;
+}
+.mgd-band {
+  fill: var(--mg-accent);
+}
+.mgd-sham {
+  fill: var(--mg-chart-control);
+  stroke: var(--mg-chart-control);
+}
+.mgd-noise {
+  fill: var(--mg-chart-control);
+  stroke: var(--mg-accent);
+  stroke-width: 2;
+}
+.mgd-ident {
+  fill: var(--mg-raised);
+  stroke: var(--mg-accent);
+  stroke-width: 2;
+}
+.mgd-ghost {
+  fill: none;
+  stroke: var(--mg-border-strong);
+  stroke-width: 1;
+  stroke-dasharray: 3 2;
+}
+.mgd-plate {
+  fill: var(--mg-surface);
+  stroke: var(--mg-border);
+  stroke-width: 1;
+}
+.mgd-arrow {
+  fill: none;
+  stroke: var(--mg-text);
+  stroke-width: 1.4;
+}
+.mgd-arrowhead {
+  fill: var(--mg-text);
+}
+.mgd-check {
+  fill: none;
+  stroke: var(--mg-accent);
+  stroke-width: 2;
+}
+.mgd-note {
+  font-size: 12px;
+  fill: var(--mg-text-2);
+}
+.mgd-q {
+  font-size: 12px;
+  font-style: italic;
+  fill: var(--mg-text-3);
+}
+.mgd-say {
+  font-size: 13px;
+  font-weight: 500;
+  fill: var(--mg-text);
+}
+.mgd-code,
+.mgd-glyph {
+  font-family: var(--mg-mono);
+  font-size: 12px;
+  font-weight: 500;
+  fill: var(--mg-text);
+}
+.mgd-glyph-ink {
+  fill: var(--mg-raised);
+}
+
 /* figures in numbers */
 .mg-stats {
   border-top: 1px solid var(--mg-border);
@@ -694,6 +766,12 @@
 .mg-study__text p strong {
   color: var(--mg-text);
   font-weight: 500;
+}
+.mg-study__text code {
+  font-family: var(--mg-mono);
+  font-size: 0.9em;
+  color: var(--mg-text);
+  white-space: nowrap;
 }
 .mg-study__meta {
   margin-top: 20px;

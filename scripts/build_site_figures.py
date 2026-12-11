@@ -16,6 +16,8 @@ Outputs, all under `overrides/partials/`:
     figures/fig_layers.html          share reached by the heads of each layer
     figures/fig_sham_cloud.html      a swap inside the range of its sham controls
     figures/code_sample.html         the code sample, highlighted
+    figures/diagram_*.html           the explainer diagrams (what a part is, a swap, a run,
+                                     the controls, the edits), each with its caption
 """
 
 from __future__ import annotations
@@ -408,6 +410,349 @@ def parts_diagram() -> str:
     return "".join(p) + "\n"
 
 
+# ----------------------------------------------------------------------------- explainers
+
+# Diagrams that explain the method. They hold no results: every number in them is a
+# dimension of Phi-3.5-mini (32 heads of 96 rows in a layer 3,072 wide), the model of the
+# first study, so they match Fig. 1.
+
+
+class Draw:
+    """A small SVG builder for the explainer diagrams."""
+
+    def __init__(self, w: float, h: float, label: str) -> None:
+        self.p = [
+            f'<svg class="mgd" viewBox="0 0 {w:g} {h:g}" role="img" '
+            f'aria-label="{esc(label)}" xmlns="http://www.w3.org/2000/svg">'
+        ]
+
+    def rect(self, cls: str, x: float, y: float, w: float, h: float, rx: float = 1.5) -> None:
+        self.p.append(
+            f'<rect class="{cls}" x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" '
+            f'rx="{rx:g}"/>'
+        )
+
+    def line(self, cls: str, x1: float, y1: float, x2: float, y2: float) -> None:
+        self.p.append(
+            f'<line class="{cls}" x1="{x1:.1f}" y1="{y1:.1f}" x2="{x2:.1f}" y2="{y2:.1f}"/>'
+        )
+
+    def text(self, cls: str, x: float, y: float, s: str, anchor: str = "") -> None:
+        a = f' text-anchor="{anchor}"' if anchor else ""
+        self.p.append(f'<text class="{cls}" x="{x:.1f}" y="{y:.1f}"{a}>{esc(s)}</text>')
+
+    def arrow_down(self, x: float, y1: float, y2: float) -> None:
+        self.line("mgd-arrow", x, y1, x, y2 - 6)
+        self.p.append(
+            f'<path class="mgd-arrowhead" d="M{x - 5:.1f},{y2 - 8:.1f} L{x + 5:.1f},{y2 - 8:.1f} '
+            f'L{x:.1f},{y2:.1f} Z"/>'
+        )
+
+    def number(self, n: int, x: float, y: float) -> None:
+        self.p.append(f'<circle class="mgd-num" cx="{x:.1f}" cy="{y:.1f}" r="10.5"/>')
+        self.text("mgd-numt", x, y + 3.8, str(n), "middle")
+
+    def check(self, x: float, y: float) -> None:
+        self.p.append(
+            f'<path class="mgd-check" d="M{x:.1f},{y:.1f} l4,4.5 l8,-10" '
+            f'stroke-linecap="round" stroke-linejoin="round"/>'
+        )
+
+    def strip(self, x: float, y: float, w: float, h: float, cells: dict[int, str], n: int = 8):
+        """A row of ``n`` cells; ``cells`` gives the class of the ones that are not plain."""
+        gap = 4
+        cw = (w - (n - 1) * gap) / n
+        for i in range(n):
+            self.rect(cells.get(i, "mgd-cell"), x + i * (cw + gap), y, cw, h)
+        return cw, gap
+
+    def done(self) -> str:
+        return "".join(self.p) + "</svg>\n"
+
+
+def head_weights_diagram() -> str:
+    W, H = 712, 246
+    d = Draw(
+        W,
+        H,
+        "One attention head is the same band in four matrices: a band of rows in the query, "
+        "key and value matrices and a band of columns in the output matrix. One MLP neuron "
+        "is one row of the matrix going in and one column of the matrix coming out.",
+    )
+    m, gap, top, bands = 92, 16, 50, 8
+    step = m / bands
+    on = 5  # the band that is drawn filled
+
+    def matrix(x: float, name: str, note: str, rows: bool, thin: bool = False) -> None:
+        d.rect("mgd-mat", x, top, m, m)
+        if not thin:
+            for k in range(1, bands):
+                if rows:
+                    d.line("mgd-rule", x, top + k * step, x + m, top + k * step)
+                else:
+                    d.line("mgd-rule", x + k * step, top, x + k * step, top + m)
+        size = 4 if thin else step
+        at = 58 if thin else on * step
+        if rows:
+            d.rect("mgd-band", x, top + at, m, size, 0)
+        else:
+            d.rect("mgd-band", x + at, top, size, m, 0)
+        d.text("mgd-name", x + m / 2, top + m + 22, name, "middle")
+        d.text("mgd-note", x + m / 2, top + m + 38, note, "middle")
+
+    x0 = 24
+    d.text("mgd-tag", x0, 18, "ONE ATTENTION HEAD")
+    d.text("mgd-ref", x0, 35, "PartRef.head(12, 7)")
+    for i, (name, note, rows) in enumerate(
+        [
+            ("Query", "96 rows", True),
+            ("Key", "96 rows", True),
+            ("Value", "96 rows", True),
+            ("Output", "96 columns", False),
+        ]
+    ):
+        matrix(x0 + i * (m + gap), name, note, rows)
+    d.text("mgd-say", x0, H - 26, "A head is not one tensor. It is the same band in four matrices:")
+    d.text("mgd-say", x0, H - 9, "rows that compute it, and columns that read it back out.")
+
+    x1 = x0 + 4 * (m + gap) + 32
+    d.line("mgd-rule", x1 - 24, 10, x1 - 24, H - 6)
+    d.text("mgd-tag", x1, 18, "ONE MLP NEURON")
+    d.text("mgd-ref", x1, 35, "PartRef.neuron(12, 15)")
+    matrix(x1, "In", "1 row", True, thin=True)
+    matrix(x1 + m + gap, "Out", "1 column", False, thin=True)
+    d.text("mgd-say", x1, H - 26, "A neuron is one row going in")
+    d.text("mgd-say", x1, H - 9, "and one column coming out.")
+    return d.done()
+
+
+def swap_diagram() -> str:
+    W, H = 712, 216
+    d = Draw(
+        W,
+        H,
+        "A swap copies one part from the donor model into the same place in the target model. "
+        "The harness then checks that the target's part equals the donor's, that every other "
+        "weight tensor keeps its checksum, and that the model is restored after scoring.",
+    )
+    x0, sw, ch, on = 24, 352, 40, 5
+    d.text("mgd-tag", x0, 18, "DONOR")
+    d.text("mgd-name", x0 + 52, 18.5, "the fine-tune, layer 12")
+    cw, gap = d.strip(x0, 30, sw, ch, {on: "mgd-cell mgd-on"})
+    cx = x0 + on * (cw + gap) + cw / 2
+    d.arrow_down(cx, 30 + ch + 5, 124)
+    d.text("mgd-note", cx + 12, 101, "copied exactly,")
+    d.text("mgd-note", cx + 12, 116, "to the same place")
+    d.text("mgd-tag", x0, 118, "TARGET")
+    d.text("mgd-name", x0 + 56, 118.5, "the base, layer 12")
+    d.strip(x0, 130, sw, ch, {on: "mgd-cell mgd-on"})
+    d.text(
+        "mgd-note", x0, 130 + ch + 20, "Every other head, and every other weight, stays as it was."
+    )
+
+    x1 = x0 + sw + 44
+    d.line("mgd-rule", x1 - 22, 10, x1 - 22, H - 6)
+    d.text("mgd-tag", x1, 18, "WHAT THE HARNESS CHECKS")
+    for i, (name, note) in enumerate(
+        [
+            ("Read back", "The target's part now equals the donor's."),
+            ("Nothing else changed", "Every other tensor keeps its checksum."),
+            ("Restored", "After scoring, the model is put back."),
+        ]
+    ):
+        y = 50 + i * 54
+        d.check(x1, y - 3)
+        d.text("mgd-name", x1 + 22, y, name)
+        d.text("mgd-note", x1 + 22, y + 17, note)
+    return d.done()
+
+
+def run_diagram() -> str:
+    W, H = 712, 318
+    d = Draw(
+        W,
+        H,
+        "One run of the harness, in six steps: the baseline scored twice, an identity edit, "
+        "the treatment read back before and after scoring, location shams, noise shams, and "
+        "the result, which is valid only if every check passed.",
+    )
+    cw_, xs, ys = 216, (24, 248, 472), (14, 152)
+    ghost, on, sham, noise = "mgd-ghost", "mgd-cell mgd-on", "mgd-sham", "mgd-noise"
+    steps = [
+        (
+            "Baseline",
+            {},
+            ["The untouched model,", "scored twice."],
+            "Does the scorer move by itself?",
+        ),
+        (
+            "Identity",
+            {5: "mgd-ident"},
+            ["The part written back", "into itself."],
+            "Does writing alone change anything?",
+        ),
+        (
+            "Treatment",
+            {5: on},
+            ["The edit. Read back before and after", "scoring, then saved and reloaded."],
+            "Was it in the model that was scored?",
+        ),
+        (
+            "Location shams",
+            {5: ghost, 1: sham, 3: sham, 6: sham},
+            ["The same edit", "at other places."],
+            "These parts, or any parts?",
+        ),
+        (
+            "Noise shams",
+            {5: noise},
+            ["The same place, a random", "change of the same size."],
+            "The donor's content, or any change?",
+        ),
+    ]
+    for i, (name, cells, notes, question) in enumerate(steps):
+        x, y = xs[i % 3], ys[i // 3]
+        d.number(i + 1, x + 11, y + 12)
+        d.text("mgd-name", x + 30, y + 17, name)
+        d.strip(x, y + 34, cw_, 22, cells)
+        for k, note in enumerate(notes):
+            d.text("mgd-note", x, y + 76 + k * 15, note)
+        d.text("mgd-q", x, y + 112, question)
+
+    x, y = xs[2], ys[1]
+    d.number(6, x + 11, y + 12)
+    d.text("mgd-name", x + 30, y + 17, "Result")
+    d.rect("mgd-plate", x, y + 34, cw_, 84, 3)
+    for k, row in enumerate(
+        ["effect, with a 95% interval", "p against the baseline", "p against the shams"]
+    ):
+        d.text("mgd-note", x + 12, y + 54 + k * 17, row)
+    d.check(x + 12, y + 104)
+    d.text("mgd-say", x + 32, y + 108, "valid: every check passed")
+
+    d.line("mgd-rule", 24, H - 30, W - 24, H - 30)
+    d.text(
+        "mgd-note",
+        24,
+        H - 11,
+        "After every arm: no other weight changed, and the model is back to what it was.",
+    )
+    return d.done()
+
+
+def controls_diagram() -> str:
+    W, H = 712, 232
+    d = Draw(
+        W,
+        H,
+        "The two controls. A location sham makes the same edit at other places: it asks "
+        "whether these parts matter, or any parts. A noise sham changes the same places by "
+        "the same amount at random: it asks whether the donor's content matters, or any "
+        "change of that size.",
+    )
+    pw, xs, rows, cols, gap = 216, (24, 248, 472), 4, 8, 4
+    cs = (pw - (cols - 1) * gap) / cols
+    treated = {(0, 5), (1, 2), (2, 6), (3, 1)}
+    elsewhere = {(0, 1), (1, 6), (2, 3), (3, 4)}
+    panels = [
+        ("THE EDIT", {c: "mgd-cell mgd-on" for c in treated}, "Heads copied from the donor", []),
+        (
+            "LOCATION SHAM",
+            {**{c: "mgd-ghost" for c in treated}, **{c: "mgd-sham" for c in elsewhere}},
+            "The same edit, other places",
+            ["Is it these parts,", "or any parts?"],
+        ),
+        (
+            "NOISE SHAM",
+            {c: "mgd-noise" for c in treated},
+            "The same places, random change",
+            ["Is it the donor's content,", "or any change of this size?"],
+        ),
+    ]
+    for (tag, cells, name, question), x in zip(panels, xs, strict=True):
+        d.text("mgd-tag", x, 18, tag)
+        for r in range(rows):
+            for c in range(cols):
+                d.rect(
+                    cells.get((r, c), "mgd-cell"), x + c * (cs + gap), 28 + r * (cs + gap), cs, cs
+                )
+        y = 28 + rows * (cs + gap) + 18
+        d.text("mgd-name", x, y, name)
+        for k, row in enumerate(question):
+            d.text("mgd-q", x, y + 18 + k * 15, row)
+    d.text(
+        "mgd-say", 24, H - 9, "An effect counts only when it stands out from both kinds of sham."
+    )
+    return d.done()
+
+
+def edits_diagram() -> str:
+    W, H = 712, 204
+    d = Draw(
+        W,
+        H,
+        "The six edits: SwapEdit copies a part from a donor, ExchangeEdit makes two parts "
+        "trade places, AblateEdit sets a part to zero, ScaleEdit multiplies a part by a "
+        "factor, NoiseEdit adds random noise of a chosen size, and IdentityEdit writes a "
+        "part back unchanged.",
+    )
+    tw, th, xs, ys = 216, 88, (24, 248, 472), (10, 106)
+    out, on = "mgd-ident", "mgd-cell mgd-on"
+    tiles = [
+        ("SwapEdit", {2: (on, "")}, "Copy a part from a donor."),
+        ("ExchangeEdit", {1: (out, "b"), 3: (out, "a")}, "Two parts trade places."),
+        ("AblateEdit", {2: (out, "0")}, "Set a part to zero."),
+        ("ScaleEdit", {2: (out, "×½")}, "Multiply a part by a factor."),
+        ("NoiseEdit", {2: ("mgd-noise", "±")}, "Add random noise of a chosen size."),
+        ("IdentityEdit", {2: (out, "=")}, "Write a part back unchanged."),
+    ]
+    for i, (name, cells, note) in enumerate(tiles):
+        x, y = xs[i % 3], ys[i // 3]
+        d.rect("mgd-plate", x, y, tw, th, 3)
+        d.text("mgd-code", x + 12, y + 21, name)
+        size, gap = 24, 4
+        for k in range(5):
+            cls, glyph = cells.get(k, ("mgd-cell", ""))
+            cx = x + 12 + k * (size + gap)
+            d.rect(cls, cx, y + 31, size, size)
+            if glyph:
+                glyph_cls = "mgd-glyph mgd-glyph-ink" if cls == "mgd-noise" else "mgd-glyph"
+                d.text(glyph_cls, cx + size / 2, y + 47.5, glyph, "middle")
+        d.text("mgd-note", x + 12, y + 75, note)
+    return d.done()
+
+
+EXPLAINERS = {
+    "head-weights": (
+        head_weights_diagram,
+        "What a part is, in the weights. Some models keep the query, key and value matrices "
+        "as one, or store them the other way round; the harness finds the same slices.",
+    ),
+    "swap": (
+        swap_diagram,
+        "What a swap does. The donor and the target have the same architecture and size.",
+    ),
+    "run": (
+        run_diagram,
+        "What one run does. Each numbered arm is scored on the same items.",
+    ),
+    "controls": (
+        controls_diagram,
+        "The two kinds of sham edit, on a grid of four layers of eight heads.",
+    ),
+    "edits": (edits_diagram, "The six edits. Each can be read back from the model and undone."),
+}
+
+
+def diagram(name: str, svg: str, caption: str, min_width: int = 620) -> str:
+    return (
+        f'<figure class="mg-fig mg-fig--diagram" id="{name}">'
+        f'<div class="mg-fig__plot"><div style="min-width:{min_width}px">{svg}</div></div>'
+        f"<figcaption>{caption}</figcaption>"
+        f"</figure>\n"
+    )
+
+
 # ----------------------------------------------------------------------------- code sample
 
 CODE = """from model_garage.surgery import (
@@ -504,6 +849,20 @@ path.mgc-treatment{{stroke:none}}
 .mgd-name{{font-size:14px;font-weight:500;fill:{text}}}
 .mgd-ref{{font-family:{mono};font-size:11.5px;fill:{text3}}}
 .mgd-tag{{font-family:{mono};font-size:9.5px;letter-spacing:.08em;fill:{text3}}}
+.mgd-mat{{fill:{raised};stroke:{text2};stroke-width:1}}.mgd-band{{fill:{accent}}}
+.mgd-sham{{fill:{control};stroke:{control}}}
+.mgd-noise{{fill:{control};stroke:{accent};stroke-width:2}}
+.mgd-ident{{fill:{raised};stroke:{accent};stroke-width:2}}
+.mgd-ghost{{fill:none;stroke:{border2};stroke-width:1;stroke-dasharray:3 2}}
+.mgd-plate{{fill:{surface};stroke:{border};stroke-width:1}}
+.mgd-arrow{{fill:none;stroke:{text};stroke-width:1.4}}.mgd-arrowhead{{fill:{text}}}
+.mgd-check{{fill:none;stroke:{accent};stroke-width:2}}
+.mgd-note{{font-size:12px;fill:{text2}}}
+.mgd-q{{font-size:12px;font-style:italic;fill:{text3}}}
+.mgd-say{{font-size:13px;font-weight:500;fill:{text}}}
+.mgd-code{{font-family:{mono};font-size:12px;font-weight:500;fill:{text}}}
+.mgd-glyph{{font-family:{mono};font-size:12px;font-weight:500;fill:{text}}}
+.mgd-glyph-ink{{fill:{raised}}}
 """
 
 
@@ -658,6 +1017,17 @@ def build() -> dict[str, str]:
     out["figures/parts_diagram.html"] = parts_diagram()
     out["figures/code_sample.html"] = code_sample()
     svgs["parts"] = out["figures/parts_diagram.html"].strip()
+    out["figures/diagram_parts.html"] = diagram(
+        "fig-parts",
+        out["figures/parts_diagram.html"],
+        "The parts of a model, drawn for one layer of Phi-3.5-mini. Each is named in one "
+        "line of code.",
+        min_width=420,
+    )
+    for name, (draw, caption) in EXPLAINERS.items():
+        svg = draw()
+        out[f"figures/diagram_{name.replace('-', '_')}.html"] = diagram(f"fig-{name}", svg, caption)
+        svgs[name] = svg.strip()
     for name, body in svgs.items():
         for scheme in SCHEMES:
             out[f"{ASSETS}{name}-{scheme}.svg"] = standalone(body, scheme)

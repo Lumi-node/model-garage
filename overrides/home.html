@@ -59,11 +59,80 @@
     </div>
   </section>
 
+  <section class="mg-sec" id="how">
+    <div class="mg-wrap">
+      <div class="mg-sec__head">
+        <div>
+          <p class="mg-eyebrow"><b>01</b> / In pictures</p>
+          <h2>What it does to a model</h2>
+        </div>
+        <p class="mg-sec__lead">
+          A model is a stack of weight matrices. A part is a named slice of them, an edit
+          changes that slice, and the controls say whether the change meant anything.
+        </p>
+      </div>
+
+      <article class="mg-study">
+        <div class="mg-study__text">
+          <p class="mg-eyebrow">Parts</p>
+          <h3>A part is a slice of the weights</h3>
+          <p>
+            An attention head is not a module you can lift out. <strong>It is the same band
+            in four matrices</strong>: rows of the query, key and value matrices, and columns
+            of the output matrix. A neuron is one row and one column.
+          </p>
+          <p>
+            <code>PartRef.head(12, 7)</code> resolves to exactly those rows and columns, in
+            each of the weight layouts the harness supports.
+          </p>
+        </div>
+        <div class="mg-study__figs">
+          {% include "partials/figures/diagram_head_weights.html" %}
+        </div>
+      </article>
+
+      <article class="mg-study">
+        <div class="mg-study__text">
+          <p class="mg-eyebrow">Edits</p>
+          <h3>A swap copies it from another model</h3>
+          <p>
+            The donor is a model of the same architecture and size, such as a fine-tune of
+            the target. <strong>The part is copied to the same place, exactly.</strong> The
+            harness then reads it back, checks that no other weight moved, and restores the
+            model after scoring.
+          </p>
+          <p>
+            A part can also be exchanged, set to zero, scaled or given random noise.
+          </p>
+        </div>
+        <div class="mg-study__figs">
+          {% include "partials/figures/diagram_swap.html" %}
+        </div>
+      </article>
+
+      <article class="mg-study">
+        <div class="mg-study__text">
+          <p class="mg-eyebrow">Controls</p>
+          <h3>Two shams say if it meant anything</h3>
+          <p>
+            Almost any change to a model moves its score. So the same edit is made at other
+            places, and the same places are changed at random by the same amount.
+            <strong>An effect counts only when it stands out from both.</strong>
+          </p>
+          <a class="mg-link mg-study__more" href="{{ 'getting-started/concepts/' | url }}">All six pictures</a>
+        </div>
+        <div class="mg-study__figs">
+          {% include "partials/figures/diagram_controls.html" %}
+        </div>
+      </article>
+    </div>
+  </section>
+
   <section class="mg-sec" id="method">
     <div class="mg-wrap">
       <div class="mg-sec__head">
         <div>
-          <p class="mg-eyebrow"><b>01</b> / Method</p>
+          <p class="mg-eyebrow"><b>02</b> / Method</p>
           <h2>Every edit runs as an experiment</h2>
         </div>
         <p class="mg-sec__lead">
@@ -120,7 +189,7 @@
     <div class="mg-wrap">
       <div class="mg-sec__head">
         <div>
-          <p class="mg-eyebrow"><b>02</b> / Studies</p>
+          <p class="mg-eyebrow"><b>03</b> / Studies</p>
           <h2>What it has measured so far</h2>
         </div>
         <p class="mg-sec__lead">
@@ -230,7 +299,7 @@
     <div class="mg-wrap">
       <div class="mg-sec__head">
         <div>
-          <p class="mg-eyebrow"><b>03</b> / Catalogue</p>
+          <p class="mg-eyebrow"><b>04</b> / Catalogue</p>
           <h2>The parts, and what can be done to them</h2>
         </div>
         <p class="mg-sec__lead">
@@ -275,7 +344,7 @@
     <div class="mg-wrap">
       <div class="mg-sec__head">
         <div>
-          <p class="mg-eyebrow"><b>04</b> / Compatibility</p>
+          <p class="mg-eyebrow"><b>05</b> / Compatibility</p>
           <h2>Checked on {{ d.n_models }} models and {{ d.n_layouts }} weight layouts</h2>
         </div>
         <p class="mg-sec__lead">
@@ -315,7 +384,7 @@
     <div class="mg-wrap">
       <div class="mg-sec__head">
         <div>
-          <p class="mg-eyebrow"><b>05</b> / Scope</p>
+          <p class="mg-eyebrow"><b>06</b> / Scope</p>
           <h2>What it is not</h2>
         </div>
         <p class="mg-sec__lead">
