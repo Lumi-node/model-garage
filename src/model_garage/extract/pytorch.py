@@ -19,6 +19,7 @@ Usage:
 """
 
 import copy
+import importlib.util
 import logging
 from dataclasses import dataclass, field
 from typing import Any
@@ -199,8 +200,16 @@ class PyTorchExtractor:
         if self.torch_dtype:
             load_kwargs["torch_dtype"] = self.torch_dtype
 
+        # device_map needs the optional accelerate package. Without it the model is loaded
+        # on the CPU and moved to the GPU as a whole when there is one.
+        move_to = None
         if self.device == "auto":
-            load_kwargs["device_map"] = "auto"
+            if importlib.util.find_spec("accelerate") is not None:
+                load_kwargs["device_map"] = "auto"
+            elif torch.cuda.is_available():
+                move_to = "cuda"
+        elif self.device not in (None, "cpu"):
+            move_to = self.device
 
         # Try CausalLM first, fall back to base model
         try:
@@ -208,8 +217,8 @@ class PyTorchExtractor:
         except Exception:
             self.model = AutoModel.from_pretrained(self.model_name, **load_kwargs)
 
-        if self.device not in ("auto", None) and self.device != "cpu":
-            self.model = self.model.to(self.device)
+        if move_to is not None:
+            self.model = self.model.to(move_to)
 
         # Load tokenizer
         if load_tokenizer:

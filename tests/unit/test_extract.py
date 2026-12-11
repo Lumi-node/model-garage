@@ -17,6 +17,25 @@ class TestPyTorchExtractor:
         assert extractor.arch_type == "gpt2"
         assert extractor.config is not None
 
+    def test_load_model_default_device_without_accelerate(self, monkeypatch):
+        """The default device must not need accelerate, which is not a dependency."""
+        import importlib.util
+
+        import torch
+
+        real = importlib.util.find_spec
+        monkeypatch.setattr(
+            importlib.util,
+            "find_spec",
+            lambda name, *a, **k: None if name == "accelerate" else real(name, *a, **k),
+        )
+        monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+        ext = PyTorchExtractor("gpt2")
+        ext.load_model(load_tokenizer=False)
+        assert ext.model is not None
+        assert getattr(ext.model, "hf_device_map", None) is None  # no device_map was passed
+        assert next(ext.model.parameters()).device.type == "cpu"
+
     def test_detect_architecture(self, extractor):
         assert extractor.arch_type == "gpt2"
 
