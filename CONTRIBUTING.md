@@ -29,7 +29,11 @@ If you changed the documentation or a study's data:
 pip install -e ".[docs]"
 python scripts/build_site_figures.py --check   # figures and numbers match the study data
 mkdocs build --strict
+python scripts/check_docs_examples.py          # every example in the README and docs runs
 ```
+
+The last one downloads three small models and takes a few minutes on a CPU. A workflow runs
+it on every change to the docs, the examples or the package.
 
 ## A study on a new pair of models
 

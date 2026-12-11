@@ -43,28 +43,36 @@ The two kinds of sham answer different questions:
 --8<-- "overrides/partials/figures/diagram_swap.html"
 
 ```python
-import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer
 from model_garage.surgery import (
     ChoiceTask, Experiment, PartRef, SwapEdit, location_shams, noise_shams,
 )
 
-target = AutoModelForCausalLM.from_pretrained("base-model", dtype=torch.float32).eval()
-donor = AutoModelForCausalLM.from_pretrained("its-fine-tune", dtype=torch.float32).eval()
-tokenizer = AutoTokenizer.from_pretrained("base-model")
+BASE, FINE_TUNE = "gpt2", "lvwerra/gpt2-imdb"   # GPT-2, and GPT-2 fine-tuned on film reviews
+target = AutoModelForCausalLM.from_pretrained(BASE).eval()
+donor = AutoModelForCausalLM.from_pretrained(FINE_TUNE).eval()
+tokenizer = AutoTokenizer.from_pretrained(BASE)
 
 # (prompt, choices, index of the right choice); each choice starts with its space
-items = [("Question: Which is a mammal?\nAnswer:", [" a trout", " a bat", " a wasp"], 1), ...]
-task = ChoiceTask(tokenizer, items, metric="margin")
+CHOICES = [" positive", " negative"]
+film_items = [
+    ("Review: A dull, lifeless film with nothing to say.\nSentiment:", CHOICES, 1),
+    ("Review: I laughed the whole way through and left smiling.\nSentiment:", CHOICES, 0),
+    ("Review: The plot makes no sense and the acting is worse.\nSentiment:", CHOICES, 1),
+    ("Review: A warm, funny story with a wonderful cast.\nSentiment:", CHOICES, 0),
+    ("Review: Two hours of my life that I will never get back.\nSentiment:", CHOICES, 1),
+    ("Review: Beautifully shot, and the ending moved me to tears.\nSentiment:", CHOICES, 0),
+]
+task = ChoiceTask(tokenizer, film_items, metric="margin")
 
 refs = [PartRef.head(layer=3, head=5)]
-treatment = SwapEdit(donor, refs, donor_name="its-fine-tune")
-shams = location_shams(donor, target, refs, n=20, seed=0)   # other heads of the donor
-shams += noise_shams(target, treatment, n=10, seed=0)       # same head, random change
+treatment = SwapEdit(donor, refs, donor_name=FINE_TUNE)
+shams = location_shams(donor, target, refs, n=8, seed=0)    # other heads of the donor
+shams += noise_shams(target, treatment, n=4, seed=0)        # same head, random change
 
 result = Experiment(
     target, task, name="head-swap-L3H5", part="attention_head", operation="swap",
-    source="its-fine-tune", target="base-model",
+    source=FINE_TUNE, target=BASE,
 ).run(treatment, shams=shams, folds=3, recompile=True)
 
 print(result.summary())
@@ -74,8 +82,8 @@ result.save("results/head_swap_L3H5.json")
 The target model is edited in place and restored after every arm. If an arm leaves it
 changed, the run stops with `SurgeryIntegrityError`.
 
-A version of this with two small public models, which runs on a CPU in about half a minute,
-is in the [quick start](../getting-started/quick-start.md).
+Six sentences make an example, not a measurement. The [quick start](../getting-started/quick-start.md)
+goes through the output of a run like this line by line.
 
 ## Parts
 
@@ -152,8 +160,18 @@ Replicating a deterministic swap means measuring it again on something independe
 task items from more than one source and label each item with its source:
 
 ```python
-task = ChoiceTask(tokenizer, arc_items + hellaswag_items, metric="margin",
-                  groups=["arc"] * len(arc_items) + ["hellaswag"] * len(hellaswag_items))
+product_items = [
+    ("Review: It broke after two days and the seller never replied.\nSentiment:", CHOICES, 1),
+    ("Review: Works perfectly and arrived a day early.\nSentiment:", CHOICES, 0),
+    ("Review: Cheap plastic, and it does not fit as described.\nSentiment:", CHOICES, 1),
+    ("Review: Sturdy, quiet and easy to set up.\nSentiment:", CHOICES, 0),
+    ("Review: The battery lasts an hour at most. Avoid.\nSentiment:", CHOICES, 1),
+    ("Review: The best purchase I have made this year.\nSentiment:", CHOICES, 0),
+]
+task = ChoiceTask(
+    tokenizer, film_items + product_items, metric="margin",
+    groups=["film"] * len(film_items) + ["product"] * len(product_items),
+)
 ```
 
 The result then reports every source on its own under `stats.groups`, counts them in
@@ -168,6 +186,12 @@ name, and results are assembled from the named arms, so one arm can be the treat
 result and a sham of another.
 
 ```python
+experiment = Experiment(
+    target, task, name="attention-map", part="attention_layer", operation="swap",
+    source=FINE_TUNE, target=BASE,
+)
+n_layers = target.config.num_hidden_layers
+
 with experiment.open(checkpoint_dir="results/arms") as session:
     session.identity([PartRef.attention(i) for i in range(n_layers)])
     for i in range(n_layers):
