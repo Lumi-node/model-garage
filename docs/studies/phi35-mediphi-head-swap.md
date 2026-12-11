@@ -65,7 +65,9 @@ matters and not its size.
 - **That any head carries a skill.** Asked for the answer letter on the same 750 questions,
   the base scores 54.8% and MediPhi 54.9% (29 questions gained, 28 lost). MediPhi is not more
   accurate than its base here, so there is no skill for a swap to carry.
-- **That the pattern is general.** One pair of models and one kind of prompt.
+- **That the pattern is general.** This is one pair of models and one kind of prompt. The
+  same test on a second pair, GPT-2 and gpt2-imdb, [did not show it](gpt2-imdb-head-swap.md):
+  there the most-changed quarter of the heads does no more than a random quarter.
 
 ## Checks
 

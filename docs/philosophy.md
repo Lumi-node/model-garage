@@ -37,7 +37,9 @@ away are published next to the ones that held. See the [studies](studies/index.m
 ## Where it stands
 
 - **Shown:** where one fine-tune's change sits among the attention heads of its base model.
-- **Not yet shown:** that a part carries a skill from one model to another; that the pattern
-  holds on a second pair of models; a model rebuilt from sorted parts.
+- **Not yet shown:** that a part carries a skill from one model to another; a model rebuilt
+  from sorted parts.
+- **Tested and not found:** the same pattern in a second pair of models. The
+  [same test](studies/gpt2-imdb-head-swap.md) on GPT-2 and gpt2-imdb did not repeat it.
 - **Withdrawn:** the conclusions of the [earlier drafts](research/index.md) that did not hold
   up when they were checked.

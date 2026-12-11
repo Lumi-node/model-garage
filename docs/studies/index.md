@@ -1,7 +1,7 @@
 # Studies
 
 Each study is a set of weight edits run through the [surgery harness](../guides/surgery.md)
-on public models and public benchmarks. The figures and numbers on these pages are generated
+on public models and public data. The figures and numbers on these pages are generated
 from the result data in the repository's `studies/` folder.
 
 ## The standard
@@ -22,13 +22,16 @@ listed next to the ones that held.
 
 | Study | Models | Edits | Outcome |
 |---|---|---|---|
-| [Where a fine-tune's change sits](phi35-mediphi-head-swap.md) | Phi-3.5-mini-instruct, MediPhi | 84 | The 256 most-changed heads close 41.6% of the gap to the fine-tune; random sets of 256 close 14.4% to 31.8%. **Established** |
+| [Where a fine-tune's change sits](phi35-mediphi-head-swap.md) | Phi-3.5-mini-instruct, MediPhi | 84 | The 256 most-changed heads close 41.6% of the gap to the fine-tune; random sets of 256 close 14.4% to 31.8%. **Established** for this pair |
 | [A result the controls took away](gemma-270m-layer9-swaps.md) | gemma-3-270m, gemma-3-270m-it | 5 swaps, 24 to 40 shams each | Three swaps look significant against the baseline. None stands out from its controls on both question sets |
+| [The same test on a second pair](gpt2-imdb-head-swap.md) | GPT-2, gpt2-imdb | 81 swaps on each of two measures | **The first study's result did not repeat.** The 36 most-changed heads close 5.5% of the gap; random sets of 36 close −9.2% to 9.8%, and 5 of 20 reach as far |
 
 ## Not yet shown
 
 - **That a part carries a skill.** MediPhi is no more accurate than its base on the questions
-  used, so the first study measures behaviour, not ability. This needs a fine-tune that is
-  measurably better than its base at something.
-- **That the pattern holds on a second pair of models.** One pair so far.
+  used, so the first study measures behaviour, not ability. gpt2-imdb is better than its base
+  at film reviews, and the third study reports which parts carry that, without sham
+  controls: a description, not a tested claim.
+- **That the first study's pattern is general.** It holds on its pair and
+  [did not repeat on a second pair](gpt2-imdb-head-swap.md). Why the two differ is open.
 - **A model rebuilt from sorted parts.** Save and reload is checked; rebuilding is not.

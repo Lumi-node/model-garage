@@ -193,9 +193,9 @@
           <h2>What it has measured so far</h2>
         </div>
         <p class="mg-sec__lead">
-          Two studies on public models and public benchmarks. One result meets the full
-          standard. The others are reported as what they are, including the ones the controls
-          took away.
+          Three studies on public models and public data. One result meets the full
+          standard on its pair of models, and did not repeat on a second pair. The others are
+          reported as what they are, including the ones the controls took away.
         </p>
       </div>
 
@@ -290,6 +290,41 @@
             whether the model changed; a p-value against the shams asks whether this edit did
             more than a random one.</p>
           </div>
+        </div>
+      </article>
+
+      <article class="mg-study">
+        <div class="mg-study__text">
+          <p class="mg-eyebrow">Study 03 / GPT-2 and gpt2-imdb</p>
+          <h3>The same test on a second pair</h3>
+          <p>
+            The test of the first study, on a second pair of models, with the rule for
+            "it holds" written down before the run. <strong>It did not hold.</strong> The 36
+            heads this fine-tune changed most close {{ d.s3.top36 }} of the gap.
+            {{ d.s3.rand36_n }} random sets of 36 close {{ d.s3.rand36_min }} to
+            {{ d.s3.rand36_max }}, and {{ d.s3.rand36_as_far }} of them reach as far.
+          </p>
+          <p>
+            In this pair the heads carry little of the fine-tune at all: all 144 close
+            {{ d.s3.attn_all }}, against {{ d.s1.attn_all }} in the first pair. The MLP blocks
+            close {{ d.s3.mlp_all }}, and the embedding with the final norm
+            {{ d.s3.ends }}.
+          </p>
+          <p>
+            <strong>What it does not show:</strong> why the two pairs differ, or that the
+            first result is wrong. That result holds on its pair. On this evidence it is not
+            a general property of fine-tunes.
+          </p>
+          <p class="mg-study__meta">
+            {{ d.s3.n_swaps }} swaps on each of 2 measures, all valid<br>
+            {{ d.s3.n_items }} review openings, 3 sources<br>
+            p = {{ d.s3.top36_p_sources }} against the controls, by source
+          </p>
+          <a class="mg-link mg-study__more" href="{{ 'studies/gpt2-imdb-head-swap/' | url }}">Read the study</a>
+        </div>
+        <div class="mg-study__figs">
+          {% include "partials/figures/fig_two_pairs.html" %}
+          {% include "partials/figures/fig_part_shares.html" %}
         </div>
       </article>
     </div>

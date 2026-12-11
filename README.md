@@ -160,6 +160,12 @@ can say: p = 1/13. Twelve sentences make a demonstration, not a finding. The
 [quick start](https://lumi-node.github.io/model-garage/getting-started/quick-start/) goes through the output line by line and
 shows how to turn this into a real experiment.
 
+The same steps are in a notebook, with a chart of the result:
+[`examples/quick_start.ipynb`](https://github.com/Lumi-node/model-garage/blob/main/examples/quick_start.ipynb)
+([open it in Colab](https://colab.research.google.com/github/Lumi-node/model-garage/blob/main/examples/quick_start.ipynb)).
+The run writes one JSON file;
+[Reading a result file](https://lumi-node.github.io/model-garage/guides/result-file/) explains every section of it.
+
 ## What every run checks
 
 <p align="center">
@@ -184,7 +190,7 @@ a null result.
 
 ## What it has measured
 
-Two studies on public models and public benchmarks. The full write-ups, with every number
+Three studies on public models and public data. The full write-ups, with every number
 and the data behind each figure, are on the [studies pages](https://lumi-node.github.io/model-garage/studies/).
 
 ### Where a fine-tune's change sits
@@ -220,6 +226,29 @@ by −0.052. Against the untouched model that is p = 0.0001. Against 25 sham edi
 p = 0.38: a random edit of the same size does as much. Of five parts swapped at that layer,
 three look significant against the baseline alone, and none stands out from its controls on
 both question sets.
+
+### The same test on a second pair
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Lumi-node/model-garage/main/docs/assets/figures/two-pairs-dark.svg">
+    <img src="https://raw.githubusercontent.com/Lumi-node/model-garage/main/docs/assets/figures/two-pairs-light.svg" alt="In Phi-3.5-mini the 256 most-changed heads close 41.6% of the gap, beyond all twenty random sets at 14.4% to 31.8%. In GPT-2 the 36 most-changed heads close 5.5%, inside the twenty random sets at minus 9.2% to 9.8%" width="720">
+  </picture>
+</p>
+
+The first study's test, run on GPT-2 and its fine-tune gpt2-imdb (81 swaps on each of two
+measures, 750 review openings from three sources). The rule for "it holds" was written down
+before the run.
+
+- **It did not hold.** The 36 heads the fine-tune changed most close 5.5% of the gap. Twenty
+  random sets of 36 heads close −9.2% to 9.8%, and five of them reach as far (p = 0.28, 0.36
+  and 0.20 in the three sources).
+- In this pair the heads carry little of the fine-tune at all: all 144 close 7.6%, the MLP
+  blocks 54.9%, and the embedding with the final norm 50.7%.
+- **Not shown:** why the two pairs differ. The first result holds on its pair; on this
+  evidence it is not a general property of fine-tunes.
+- The scripts are in [`studies/gpt2-imdb-head-swap/`](studies/gpt2-imdb-head-swap/), so the
+  study can be run again.
 
 ## Parts and edits
 
