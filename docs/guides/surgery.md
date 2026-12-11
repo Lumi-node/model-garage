@@ -25,6 +25,9 @@ instead of published.
 | **Recompile** (optional) | The edited model survives save and reload |
 | **Folds** | The effect on disjoint sets of items, as a check that a few items do not carry it |
 
+Every run can be saved as one JSON file; [Reading a result file](result-file.md) explains
+each section of it.
+
 A run is `valid` only if the required checks pass. A run that is not valid says which
 check failed. Two cases are invalid even though every arm ran cleanly:
 
