@@ -30,8 +30,10 @@ BANNER = (
 )
 
 
-def print_banner(version: str = "0.1.0"):
+def print_banner(version: str | None = None):
     """Print the Model Garage banner."""
+    if version is None:
+        from model_garage import __version__ as version
     console.print(BANNER.format(version=version))
 
 

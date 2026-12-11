@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "model-garage"
-version = "0.1.0"
+dynamic = ["version"]
 description = "Edit the weights of language models part by part, with the controls built in."
 readme = "README.md"
 license = "Apache-2.0"
@@ -12,7 +12,16 @@ requires-python = ">=3.10"
 authors = [
     { name = "Model Garage Contributors" },
 ]
-keywords = ["pytorch", "transformers", "model-surgery", "interpretability", "SAE", "neural-networks"]
+keywords = [
+    "pytorch",
+    "transformers",
+    "model-surgery",
+    "model-editing",
+    "weight-editing",
+    "interpretability",
+    "ablation",
+    "llm",
+]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Science/Research",
@@ -37,16 +46,13 @@ dev = [
     "ruff",
     "mypy",
 ]
-dashboard = [
-    "textual>=0.40",
-]
 docs = [
     "mkdocs-material>=9.5",
     "mkdocstrings[python]>=0.24",
     "pymdown-extensions>=10.0",
 ]
 all = [
-    "model-garage[dev,dashboard,docs]",
+    "model-garage[dev,docs]",
 ]
 
 [project.scripts]
@@ -58,8 +64,22 @@ Documentation = "https://lumi-node.github.io/model-garage/"
 Repository = "https://github.com/Lumi-node/model-garage"
 Issues = "https://github.com/Lumi-node/model-garage/issues"
 
+[tool.hatch.version]
+path = "src/model_garage/__init__.py"
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/model_garage"]
+
+# The source distribution carries the package, its tests and its examples. The site, the
+# study data and the research files stay in the repository.
+[tool.hatch.build.targets.sdist]
+include = [
+    "/src",
+    "/tests",
+    "/examples",
+    "/CONTRIBUTING.md",
+    "/NOTICE",
+]
 
 [tool.ruff]
 line-length = 100

@@ -13,6 +13,12 @@ from typing import Any
 import torch
 
 
+def _toolkit_version() -> str:
+    from model_garage import __version__
+
+    return __version__
+
+
 @dataclass
 class ComponentMetadata:
     """Metadata for a saved component. Tracks provenance and compatibility."""
@@ -73,7 +79,7 @@ def save_component(
     config = {
         "component_type": component_type,
         "saved_at": datetime.now().isoformat(),
-        "toolkit_version": "0.1.0",
+        "toolkit_version": _toolkit_version(),
         "shapes": {k: list(v.shape) for k, v in state_dict.items()},
         "dtypes": {k: str(v.dtype) for k, v in state_dict.items()},
     }
