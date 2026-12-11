@@ -1,51 +1,31 @@
-# Pretrained SAE Blades
+# Sparse autoencoder weights for GPT-2
 
-Trained Sparse Autoencoder (SAE) blades extracted from GPT-2 at key layer positions. These are the actual trained modules from validated experiments — ready to use for capability analysis, injection, and interpretability research.
+> **Status, December 2026: not evaluated.**
+> These five files come from the exploratory work of early 2026. How they were trained was
+> not recorded in enough detail to reproduce, and no reconstruction error, sparsity or
+> feature study has been published for them. They are kept as a record of that work. Nothing
+> in the surgery harness or the studies uses them.
 
-## Files
+Each file is a PyTorch state dict for one sparse autoencoder on the 768-wide hidden state of
+GPT-2 at one layer: an encoder of 3072 × 768 and a decoder of 768 × 3072, each with a bias.
 
-| File | Layer | Size | What It Captures |
-|------|-------|------|-----------------|
-| `sae_layer_0.pt` | 0 (input) | 19MB | Token-level features, embedding patterns |
-| `sae_layer_3.pt` | 3 (early) | 19MB | Syntactic features, basic composition |
-| `sae_layer_6.pt` | 6 (mid) | 19MB | Semantic features, relational patterns |
-| `sae_layer_9.pt` | 9 (late) | 19MB | Abstract reasoning, task-specific features |
-| `sae_layer_11.pt` | 11 (final) | 19MB | Output-aligned features, prediction heads |
+| File | GPT-2 layer | Size |
+|------|-------------|------|
+| `sae_layer_0.pt` | 0 | 19 MB |
+| `sae_layer_3.pt` | 3 | 19 MB |
+| `sae_layer_6.pt` | 6 | 19 MB |
+| `sae_layer_9.pt` | 9 | 19 MB |
+| `sae_layer_11.pt` | 11 | 19 MB |
 
-## Usage
+## Loading
 
 ```python
 import torch
-from model_garage.core.loader import quick_load
 
-# Load the SAE blade
-sae = torch.load("research/pretrained-blades/sae_layer_6.pt", map_location="cpu")
-
-# Load the model it was trained on
-model, tokenizer, _ = quick_load("gpt2")
-
-# Use with HookManager to analyze activations through the SAE lens
-from model_garage.core.hooks import HookManager
-
-with HookManager(model) as hooks:
-    hooks.register_capture_hook("transformer.h.6", hook_name="layer6")
-    inputs = tokenizer("The capital of France is", return_tensors="pt")
-    with torch.no_grad():
-        model(**inputs)
-
-    hidden = hooks.get_captured("layer6")["output"]
-
-    # Encode through SAE to find active features
-    # (exact API depends on SAE architecture)
+state = torch.load("research/pretrained-blades/sae_layer_6.pt", map_location="cpu")
+print({name: tuple(t.shape) for name, t in state.items()})
+# {'encoder.weight': (3072, 768), 'encoder.bias': (3072,),
+#  'decoder.weight': (768, 3072), 'decoder.bias': (768,)}
 ```
 
-## Training Details
-
-- **Source model**: GPT-2 (124M parameters, 768 hidden dim)
-- **Training data**: Diverse text corpus
-- **Architecture**: Sparse autoencoder with learned dictionary
-- **Sparsity**: L1 regularization for interpretable features
-
-## Full Models
-
-For full decomposed models with all components (FFN, embeddings, full layers), see our [HuggingFace Hub](https://huggingface.co/Lumi-node).
+For work on sparse autoencoders, use a maintained library with evaluated dictionaries.

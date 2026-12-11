@@ -175,9 +175,13 @@ def compare(
     console.print(table)
 
     if comparison.get("compatible_parts", {}).get("same_dim"):
-        console.print("\n[success]Same hidden dimension - parts are swappable![/success]")
+        console.print(
+            "\n[success]Same hidden size: parts of the two models have matching shapes.[/success]"
+        )
     else:
-        console.print("\n[warning]Different dimensions - adapters needed[/warning]")
+        console.print(
+            "\n[warning]Different hidden sizes: parts of the two models do not match.[/warning]"
+        )
 
 
 if __name__ == "__main__":

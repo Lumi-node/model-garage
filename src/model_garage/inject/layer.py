@@ -16,7 +16,7 @@ class LayerInjector:
     """
     Inject custom processing between transformer layers.
 
-    Proven capabilities:
+    What it can inject:
     - Identity injection (pass-through)
     - Scaling injection (modify magnitude)
     - Additive injection (add signals)

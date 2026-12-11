@@ -50,11 +50,11 @@ print(f"Test: {'PASS' if result['success'] else 'FAIL'}")
 
 ## Want More Components?
 
-Use the CLI to extract from any supported model:
+Use the command line to extract another component:
 
 ```bash
 garage extract gpt2 --layer 6 --component self_attention --output ./my_components/
-garage extract microsoft/phi-2 --all
+garage extract gpt2 --all
 ```
 
 For full decomposed models, see our [HuggingFace Hub](https://huggingface.co/Lumi-node).

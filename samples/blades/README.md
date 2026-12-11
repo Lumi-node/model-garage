@@ -56,7 +56,7 @@ save_component(
         source_model="microsoft/Phi-4-mini-reasoning",
         layer_index=blade_layer,
         extraction_date="2026-03-24",
-        toolkit_version="0.1.0",
+        toolkit_version="0.2.0",
         hidden_dim=model.config.hidden_size,
         num_heads=None,
         compatible_with=["phi", "llama"],

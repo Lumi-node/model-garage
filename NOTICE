@@ -22,7 +22,7 @@ For academic publications, please cite:
     license = {Apache-2.0}
   }
 
-Related publications:
+Earlier drafts (not peer-reviewed; their status is in research/papers/README.md):
 
   - "Blades: Compositional Capability Enhancement Through Hidden State Injection"
   - "Learned Routers Don't Learn: Expert Miscalibration in MoE Models"

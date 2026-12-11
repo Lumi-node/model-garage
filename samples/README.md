@@ -24,16 +24,23 @@ samples/
 
 ## Decomposition Specs
 
-Each spec.json describes a fully decomposed model — every extractable part with its type, dimensions, and module path. These are metadata only (no weights). To decompose your own model:
+Each spec.json lists the parts of one model with their types, sizes and module paths. They are
+metadata only, with no weights. To list the parts of a model yourself:
 
-```bash
-garage registry add microsoft/phi-2
+```python
+from model_garage.core.loader import ModelLoader
+from model_garage.registry.models import ModelRegistry
+
+model, _, _ = ModelLoader().load("gpt2")
+spec = ModelRegistry().register("gpt2", model)
+print(len(spec.parts), "parts")
 ```
 
 ## Blades
 
-See [blades/README.md](blades/README.md) for how to create and inject capability blades.
+See [blades/README.md](blades/README.md). The blade experiments are preliminary and their results did not hold up; that page says what stands.
 
 ## Expert Router Manifests
 
-JSON files that describe an expert model's capabilities, enabling zero-training semantic routing. Drop a manifest in the router's manifest directory to make a model instantly routable.
+Three JSON files that describe a model's capabilities for a router. The router is not part of
+this repository, so these are examples of the format only.
