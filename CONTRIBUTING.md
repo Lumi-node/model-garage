@@ -26,14 +26,18 @@ pytest
 If you changed the documentation or a study's data:
 
 ```bash
-pip install -e ".[docs]"
+pip install -e ".[docs]" matplotlib
 python scripts/build_site_figures.py --check   # figures and numbers match the study data
 mkdocs build --strict
-python scripts/check_docs_examples.py          # every example in the README and docs runs
+python scripts/check_docs_examples.py          # every example in the README, docs and notebook runs
 ```
 
 The last one downloads three small models and takes a few minutes on a CPU. A workflow runs
 it on every change to the docs, the examples or the package.
+
+`examples/quick_start.ipynb` is `examples/06_head_swap.py` in steps, and a test fails when
+the two differ. It is committed with its outputs: after changing it, run it from top to
+bottom and save it.
 
 ## A study on a new pair of models
 
@@ -44,6 +48,8 @@ result files.
 2. Run the edit with `Experiment.run`, with location shams and noise shams, on items from at
    least two independent sources.
 3. Put the result data in `studies/<name>/data/` and the write-up in `docs/studies/`.
+4. Write down what will count as the result holding before the run, and report the outcome
+   either way. `studies/gpt2-imdb-head-swap/` is a complete example, with its scripts.
 
 Every figure and number on the site is generated from the files in `studies/` by
 `scripts/build_site_figures.py`. Do not type a result into a page.

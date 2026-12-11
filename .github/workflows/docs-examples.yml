@@ -1,7 +1,7 @@
 name: Docs examples
 
-# Runs every Python example in the README and the documentation, so a page cannot teach
-# something the package does not do.
+# Runs every Python example in the README, the documentation and the notebook, so a page
+# cannot teach something the package does not do.
 
 on:
   push:
@@ -29,6 +29,6 @@ jobs:
       - name: Install
         run: |
           pip install torch --index-url https://download.pytorch.org/whl/cpu
-          pip install -e "."
+          pip install -e "." matplotlib
       - name: Run the examples
         run: python scripts/check_docs_examples.py

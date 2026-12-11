@@ -3,6 +3,10 @@
 A head swap with its controls, on two small public models. A CPU is enough, and nothing is
 trained.
 
+The same steps are in a notebook, with a chart of the result:
+[`examples/quick_start.ipynb`](https://github.com/Lumi-node/model-garage/blob/main/examples/quick_start.ipynb)
+([open it in Colab](https://colab.research.google.com/github/Lumi-node/model-garage/blob/main/examples/quick_start.ipynb)).
+
 ## 1. Install
 
 ```bash
@@ -139,6 +143,10 @@ result.checks["failed"]           # []
 result.evidence["sham_control"]   # True
 result.stats                      # effect, interval and both p-values, also per fold
 ```
+
+The run also wrote `results/head_swap_L3H5.json`, with every number above and every check
+behind them. [Reading a result file](../guides/result-file.md) goes through it section by
+section.
 
 ## 5. Make it a real experiment
 
