@@ -25,9 +25,14 @@ python analyze.py --out data/analysis.json
 ```
 
 The run reported on the site took 6 minutes on one GPU (`--device cuda`, float32). The CPU
-is the default and is slower: the trial, on 120 items, took 7 minutes on a busy 24-thread
-machine. Every finished swap is written to `results/` at once, so an interrupted run
-continues where it stopped.
+is the default and is slower: the trial alone took 7 minutes on six threads of a desktop
+CPU. Every finished swap is written to `results/` at once, so an interrupted run continues
+where it stopped.
+
+The trial has been run this way from a clean clone, with the package from PyPI, on a CPU.
+The items came out with the published hash, and every number its 9 swaps share with the
+published GPU run agrees to within 0.00002, on both measures. The other 72 swaps have not
+been run a second time.
 
 `prep_items.py` should report the item hash in `data/analysis.json` (`items.sha256`). The
 item file holds token ids and row numbers, and is not in the repository: the reviews belong
