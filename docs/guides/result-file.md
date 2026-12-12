@@ -186,12 +186,31 @@ print(result["env"]["torch"], result["env"]["transformers"])
 
 - `task.fingerprint` is a hash of the items, as token ids, and of the scoring settings.
   Two files with the same fingerprint were scored on the same items in the same way.
-- `model.state_id` is a hash of every weight of the model before the run. Two files with
-  the same `state_id` started from the same model.
-- `env` has the Python, PyTorch and transformers versions, the seed of the fold split and
-  the number of resamples behind the interval and the p-value.
+- `model.state_id` is a hash of every weight of the model before the run: each
+  parameter's name, type, shape and stored bytes. Two files with the same `state_id`
+  started from the same weights, on any machine. `model.state_id_method` names how it was
+  made.
+- `env` has the versions of Model Garage, Python, PyTorch and transformers, the number of
+  CPU threads PyTorch used, the seed of the fold split and the number of resamples behind
+  the interval and the p-value.
 
 Effects from two files can be set side by side only when both hashes match.
+
+!!! note "Files written by version 0.2.0"
+    They have no `state_id_method` and no `env.model_garage`. Their `state_id` was made
+    from sums of the weights, and the last digits of a sum depend on the machine and on
+    the number of CPU threads. So in those files an equal `state_id` still means the same
+    weights, but a different one does not mean different weights. Compare
+    `task.fingerprint` and the model names instead, or run again with 0.2.1.
+
+The scores themselves also move in their last digits between machines, because PyTorch
+adds in a different order with a different number of CPU threads. In the quick-start run,
+on one machine, no score moved by more than 0.00011 between 1 thread and 16. With 12 items
+that is enough to move the p-value against the untouched model from 0.0049 to 0.0054: of
+the 4,096 ways to flip the signs, 20 are as extreme as the result in one run and 22 in the
+other. The run is valid in both, every check gives the same answer, the effect is +0.0040
+and the swap is beyond all 12 of its shams. `env.torch_threads` and `model.device` say
+which setting a file came from.
 
 ## Before repeating a number from a file
 

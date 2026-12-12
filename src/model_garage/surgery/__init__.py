@@ -33,6 +33,7 @@ from model_garage.surgery.checks import (
     recompile_check,
     run_probe,
     state_checksums,
+    weights_digest,
 )
 from model_garage.surgery.edits import (
     AblateEdit,
@@ -127,5 +128,6 @@ __all__ = [
     "run_probe",
     "run_selfcheck",
     "state_checksums",
+    "weights_digest",
     "whole_layers",
 ]

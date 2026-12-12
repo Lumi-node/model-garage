@@ -1,7 +1,9 @@
 """Tests for the harness's supporting pieces: checksums, recompile, tasks, statistics, shams."""
 
 import copy
+import hashlib
 import math
+import struct
 
 import pytest
 import torch
@@ -25,6 +27,7 @@ from model_garage.surgery import (
     run_probe,
     state_checksums,
     stats,
+    weights_digest,
 )
 from tests.unit._tiny import ToyTokenizer, items, tiny
 
@@ -267,6 +270,107 @@ def test_checksum_sees_two_elements_trading_places_at_any_distance():
         swapped = t.clone()
         swapped[5], swapped[5 + distance] = t[5 + distance], t[5]
         assert checksum(t) != checksum(swapped), distance
+
+
+# -- the identifier of the weights that goes into a result file -------------------------
+
+
+def _reference_digest(model) -> str:
+    """The definition, written out a second time without the harness."""
+    digest = hashlib.sha256()
+    for name, param in sorted(model.named_parameters(), key=lambda item: item[0]):
+        digest.update(f"{name}|{param.dtype}|{tuple(param.shape)}|".encode())
+        array = param.detach().cpu().numpy()
+        digest.update(array.astype(array.dtype.newbyteorder("<")).tobytes())
+    return digest.hexdigest()[:16]
+
+
+def test_weights_digest_is_pinned_byte_for_byte():
+    # The identifier is written into result files, so its definition must not drift:
+    # name, dtype, shape, then the IEEE-754 bytes, little-endian, in order of name.
+    layer = torch.nn.Linear(2, 1)
+    with torch.no_grad():
+        layer.weight.copy_(torch.tensor([[1.5, -2.0]]))
+        layer.bias.copy_(torch.tensor([0.25]))
+    by_hand = hashlib.sha256(
+        b"bias|torch.float32|(1,)|"
+        + struct.pack("<f", 0.25)
+        + b"weight|torch.float32|(1, 2)|"
+        + struct.pack("<2f", 1.5, -2.0)
+    ).hexdigest()[:16]
+    assert weights_digest(layer) == by_hand == "3f0b67f69c75cff3"
+
+
+@pytest.mark.parametrize("kind", ["gpt2", "llama-gqa", "phi3", "gemma3"])
+def test_weights_digest_is_the_hash_of_the_stored_bytes(kind):
+    model = tiny(kind, 3)
+    assert weights_digest(model) == _reference_digest(model)
+    assert weights_digest(model) == weights_digest(copy.deepcopy(model))
+
+
+def test_weights_digest_does_not_depend_on_the_number_of_threads():
+    # Large enough for torch to add it up in parallel: the float checksums may differ
+    # between thread counts, and the digest must not.
+    torch.manual_seed(0)
+    model = torch.nn.Linear(2048, 1024)
+    threads = torch.get_num_threads()
+    try:
+        digests = set()
+        for n in (1, 2, 4):
+            torch.set_num_threads(n)
+            digests.add(weights_digest(model))
+    finally:
+        torch.set_num_threads(threads)
+    assert len(digests) == 1
+
+
+def test_weights_digest_sees_every_kind_of_difference():
+    model = tiny("gpt2", 3)
+    reference = weights_digest(model)
+    name, param = next(iter(model.named_parameters()))
+
+    one_bit = copy.deepcopy(model)
+    with torch.no_grad():
+        flat = next(iter(one_bit.parameters())).view(-1)
+        flat[7] = torch.nextafter(flat[7], flat[7] + 1)  # the smallest change a float can make
+    assert weights_digest(one_bit) != reference
+
+    swapped = copy.deepcopy(model)
+    with torch.no_grad():
+        flat = next(iter(swapped.parameters())).view(-1)
+        assert flat[3] != flat[900]
+        flat[3], flat[900] = flat[900].clone(), flat[3].clone()
+    assert weights_digest(swapped) != reference
+
+    signed_zero = copy.deepcopy(model)
+    with torch.no_grad():
+        flat = next(iter(signed_zero.parameters())).view(-1)
+        flat[0] = 0.0
+        plus = weights_digest(signed_zero)
+        flat[0] = -0.0
+    assert weights_digest(signed_zero) != plus  # equal as numbers, different as stored
+
+    assert weights_digest(copy.deepcopy(model).to(torch.float32)) != reference  # another dtype
+    assert weights_digest(tiny("gpt2", 4)) != reference  # another model
+
+
+def test_weights_digest_covers_half_precision_and_does_not_touch_the_model():
+    model = tiny("gpt2", 3, dtype=torch.bfloat16)
+    before = [p.clone() for p in model.parameters()]
+    first = weights_digest(model)
+    assert first == weights_digest(model)
+    assert all(torch.equal(a, b) for a, b in zip(before, model.parameters(), strict=True))
+    with torch.no_grad():
+        flat = next(iter(model.parameters())).view(-1)
+        flat[5] = flat[5] + 1.0
+    assert weights_digest(model) != first
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="needs a GPU")
+def test_weights_digest_is_the_same_on_a_gpu():
+    model = tiny("gpt2", 3, dtype=torch.float32)
+    on_cpu = weights_digest(model)
+    assert weights_digest(model.to("cuda")) == on_cpu
 
 
 def test_mcnemar_does_not_overflow_on_large_tasks():

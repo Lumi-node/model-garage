@@ -47,6 +47,7 @@ import torch.nn as nn
 
 from model_garage.surgery import stats
 from model_garage.surgery.checks import (
+    DIGEST_METHOD,
     Probe,
     changed_params,
     checksum,
@@ -57,7 +58,7 @@ from model_garage.surgery.checks import (
     recompile_check,
     run_probe,
     state_checksums,
-    state_id,
+    weights_digest,
 )
 from model_garage.surgery.edits import Edit, IdentityEdit
 
@@ -286,6 +287,12 @@ def _safe(name: str) -> str:
     return "".join(c if c.isalnum() or c in "-_." else "_" for c in name)
 
 
+def _harness_version() -> str:
+    from model_garage import __version__
+
+    return __version__
+
+
 def _digest(values) -> str:
     return hashlib.sha256(json.dumps(values, sort_keys=True).encode()).hexdigest()[:16]
 
@@ -332,6 +339,7 @@ class Session:
         model.eval()
         try:
             self.pristine = state_checksums(model)
+            pristine_digest = weights_digest(model)
             self.probe_reference = run_probe(model, self.probe)
             self.probe_noise = max_abs_diff(self.probe_reference, run_probe(model, self.probe))
             self.say("baseline")
@@ -344,7 +352,7 @@ class Session:
             self.baseline = ArmResult("baseline", "baseline", base_scores, seconds)
             self._context = {
                 "baseline": _digest(base_scores.tolist()),
-                "state_id": state_id(self.pristine),
+                "state_id": pristine_digest,
                 "task": self.task.fingerprint() if hasattr(self.task, "fingerprint") else "",
                 "verify_state": self.verify_state,
             }
@@ -687,13 +695,16 @@ class Session:
                 "class": type(model).__name__,
                 "n_parameters": sum(p.numel() for p in params.values()),
                 "state_id": self._context["state_id"],
+                "state_id_method": DIGEST_METHOD,
                 "dtype": str(model_dtype(model)),
                 "device": str(model_device(model)),
             },
             env={
+                "model_garage": _harness_version(),
                 "python": platform.python_version(),
                 "torch": torch.__version__,
                 "transformers": transformers.__version__,
+                "torch_threads": torch.get_num_threads(),
                 "verify_state": self.verify_state,
                 "fold_seed": fold_seed,
                 "n_resamples": n_resamples,

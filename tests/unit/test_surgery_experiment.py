@@ -12,6 +12,7 @@ import json
 import pytest
 import torch
 
+import model_garage
 from model_garage.surgery import (
     CallableTask,
     ChoiceTask,
@@ -24,6 +25,7 @@ from model_garage.surgery import (
     location_shams,
     noise_shams,
 )
+from model_garage.surgery.checks import weights_digest
 from model_garage.surgery.parts import param_table
 from tests.unit._tiny import ToyTokenizer, items, states_equal, tiny
 
@@ -94,6 +96,21 @@ def test_a_full_run_has_every_arm_and_leaves_the_model_untouched(kind, tmp_path)
     assert len(saved["arms"]["treatment"]["scores"]) == 12
     assert saved["arms"]["treatment"]["readback_after_scoring"]["ok"] is True
     assert "valid: True" in result.summary()
+
+
+def test_a_result_file_names_the_weights_it_started_from(tmp_path):
+    donor, target = tiny("gpt2", 1), tiny("gpt2", 2)
+    before = weights_digest(target)
+    result = _experiment(target).run(SwapEdit(donor, [PartRef.attention(1)]))
+    saved = json.loads(result.save(tmp_path / "r.json").read_text())
+
+    assert saved["model"]["state_id"] == before  # taken before any edit
+    assert saved["model"]["state_id_method"] == "sha256-bytes/1"
+    assert saved["env"]["model_garage"] == model_garage.__version__
+    assert saved["env"]["torch_threads"] == torch.get_num_threads()
+    assert weights_digest(target) == before  # and the run gave the model back as it was
+    other = _experiment(tiny("gpt2", 3)).run(SwapEdit(donor, [PartRef.attention(1)]))
+    assert other.model["state_id"] != before
 
 
 def test_binary_tasks_get_mcnemar():

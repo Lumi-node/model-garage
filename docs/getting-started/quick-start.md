@@ -117,8 +117,9 @@ head-swap-L3H5: swap of attention_head, lvwerra/gpt2-imdb -> gpt2
   sham effects: mean +0.0008, range -0.0012 to +0.0023; treatment against shams p = 0.07692
 ```
 
-The last digits may differ on your machine, and the paired p with them: two runs in
-different environments gave 0.0049 and 0.0054.
+The last digits may differ on your machine, and the paired p with them: PyTorch adds in a
+different order with a different number of CPU threads. On two machines this run gave
+0.0049 with 1 and 4 threads and 0.0054 with 16.
 
 ## 4. Read the result
 
