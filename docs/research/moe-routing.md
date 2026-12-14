@@ -12,16 +12,16 @@ This draft paper measured whether a mixture-of-experts router sends tokens to th
 
 ## What stands
 
-On Phi-mini-MoE, routing probability and expert quality are not correlated in a useful way. This appeared in two runs, and in both the confidence intervals span zero. It is a statement about one model. Other mixture-of-experts models have not been tested.
+On Phi-mini-MoE, routing probability and expert quality are not correlated in a useful way. This appeared in two runs. In the rerun the 95% interval spans zero in all four domains. It is a statement about one model. Other mixture-of-experts models have not been tested.
 
 ## Which number comes from which run
 
-| | First run (n=10 per cell) | Rerun (n=50 per cell) |
+| | First run (10 items per domain) | Rerun (50 items per domain) |
 |---|---|---|
 | Spearman rho, routing probability against expert quality | -0.017 | 0.069 |
 | Combinations significant after BH FDR correction (alpha 0.05) | 207 of 896 | 482 of 896 |
 
-The PDF in this repository reports the first run (rho = -0.017, 207 of 896). The rerun used 5 times more data per cell, per-layer confidence intervals and a random-routing baseline. The paper was not updated to it. The repository's research README quotes the rerun's numbers (0.069 and 482 of 896).
+The PDF in this repository reports the first run (rho = -0.017, 207 of 896). The rerun used five times as many items per domain and added a random-routing baseline. The paper was not updated to it. The repository's research README quotes the rerun's numbers (0.069 and 482 of 896).
 
 No data file for the n=50 numbers is in this repository. They come from the lab's internal records.
 
@@ -29,9 +29,9 @@ No data file for the n=50 numbers is in this repository. They come from the lab'
 
 - **One model.** Nothing here says whether other routers behave this way.
 - **The named best experts did not reproduce.** The rerun names different best experts for math and science, and those winners are not significant after correction. Do not cite any specific expert.
-- **The significant count moved** from 207 to 482 of 896 between runs, so it depends strongly on the amount of data per cell.
+- **The significant count moved** from 207 to 482 of 896 between runs, so it depends strongly on the number of items.
 - **Reading "miscalibrated" as "badly designed" is untested.** A near-zero correlation in isolation does not show that routing quality could be improved. No experiment here tests a replacement router on downstream quality.
-- **It cannot be re-run as it stands.** The model's code needs an older version of the transformers library than the one the lab now uses.
+- **Neither run can be repeated today.** The model's forward pass is broken under the lab's current software environment, and no pinned environment has been set up for it.
 
 ## Status of the files
 

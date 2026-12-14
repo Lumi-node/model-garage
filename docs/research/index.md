@@ -20,7 +20,7 @@ Model Garage grew out of three exploratory research lines. The write-ups below a
 
     ---
 
-    Routing probability and expert quality are nearly uncorrelated on one model (Phi-mini-MoE). The PDF reports rho = -0.017 and 207 of 896 combinations significant (n=10 per cell). A rerun at n=50 gave rho = 0.069 and 482 of 896, and the paper was not updated. The per-domain best experts did not reproduce.
+    Routing probability and expert quality are nearly uncorrelated on one model (Phi-mini-MoE). The PDF reports rho = -0.017 and 207 of 896 combinations significant (10 items per domain). A rerun with 50 items per domain gave rho = 0.069 and 482 of 896, and the paper was not updated. The per-domain best experts did not reproduce.
 
     *Modules used:* `analyze`, `core.hooks`, `registry`
 
