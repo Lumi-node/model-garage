@@ -549,6 +549,10 @@ class NoiseEdit(WeightEdit):
     in a random direction. ``norms`` gives the size of the change per weight slice, in
     the order the parts resolve (use :meth:`SwapEdit.planned_delta_norms`); ``relative``
     gives it as a fraction of each slice's own norm instead.
+
+    A weight slice that two of the parts share whole gets one draw of noise, not two: in a
+    model whose output head is its input embedding, naming both changes that one table
+    once. Parts that overlap only in part are not supported; their read-back fails.
     """
 
     kind = "noise"
@@ -585,7 +589,13 @@ class NoiseEdit(WeightEdit):
         generator = torch.Generator().manual_seed(self.seed)
         plan = []
         sq_wanted = sq_got = 0.0
+        planned: set[tuple[str, tuple]] = set()
         for i, target_slice in enumerate(slices):
+            if (target_slice.name, target_slice.index) in planned:
+                # The same weights under a second part (a tied output head and embedding).
+                # A second draw would overwrite the first and count the change twice.
+                continue
+            planned.add((target_slice.name, target_slice.index))
             old = target_slice.view(table).detach()
             noise = torch.randn(old.shape, generator=generator, dtype=torch.float64)
             old64 = old.to("cpu", torch.float64)

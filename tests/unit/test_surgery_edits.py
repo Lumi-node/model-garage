@@ -18,6 +18,7 @@ from model_garage.surgery import (
     changed_params,
     detect_layout,
     make_probe,
+    noise_shams,
     param_table,
     resolve,
     run_probe,
@@ -188,6 +189,41 @@ def test_ablating_every_head_leaves_only_the_shared_bias(kind):
     bias = getattr(attn, "c_proj", getattr(attn, "o_proj", None)).bias
     expected = torch.zeros_like(seen["out"]) if bias is None else bias.expand_as(seen["out"])
     assert torch.allclose(seen["out"], expected, atol=1e-12)
+
+
+def test_noise_on_a_table_two_parts_share_is_drawn_once():
+    """GPT-2's output head is its input embedding: naming both must not draw noise twice."""
+    model = tiny("gpt2", 3)
+    before = copy.deepcopy(model)
+    once = NoiseEdit([PartRef.output_head(), PartRef.final_norm()], relative=0.1, seed=5)
+    receipt_once = once.apply(model)
+    state_once = copy.deepcopy(model)
+    once.revert(model)
+
+    both = NoiseEdit(
+        [PartRef.embedding(), PartRef.output_head(), PartRef.final_norm()], relative=0.1, seed=5
+    )
+    receipt = both.apply(model)
+    assert both.readback(model).ok
+    assert receipt.slices == receipt_once.slices and receipt.numel == receipt_once.numel
+    assert receipt.delta_norm == pytest.approx(receipt_once.delta_norm, rel=1e-12)
+    assert states_equal(model, state_once)
+    both.revert(model)
+    assert states_equal(model, before)
+
+
+def test_noise_shams_of_a_swap_that_names_a_tied_table_twice_read_back():
+    target, donor = tiny("gpt2", 1), tiny("gpt2", 2)
+    swap = SwapEdit(donor, [PartRef.embedding(), PartRef.output_head(), PartRef.final_norm()])
+    size = swap.apply(target).delta_norm
+    swap.revert(target)
+    before = copy.deepcopy(target)
+    for sham in noise_shams(target, swap, n=3, seed=1):
+        receipt = sham.apply(target)
+        assert sham.readback(target).ok
+        assert receipt.delta_norm == pytest.approx(size, rel=1e-6)
+        sham.revert(target)
+        assert states_equal(target, before)
 
 
 def test_noise_edit_has_the_requested_size_and_is_seeded():
