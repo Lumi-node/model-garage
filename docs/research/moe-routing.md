@@ -33,7 +33,7 @@ Using Model Garage's `analyze` module, the paper:
 - **482/896** expert-layer-domain combinations show statistically significant specialization
 - Router probability vs expert quality correlation: **rho = 0.069**
 - Expert 2 (E2) shows dominance bias — receives disproportionate routing regardless of task
-- v4.0 experiment with 5x more evaluation data, per-layer confidence intervals, and random baselines confirms findings
+- v4.0 experiment with 5x more evaluation data, per-layer confidence intervals, and random baselines: the near-zero correlation appears again, and the per-domain best experts do not reproduce
 
 ## Implications
 
