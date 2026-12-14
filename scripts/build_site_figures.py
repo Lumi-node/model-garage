@@ -22,7 +22,10 @@ Outputs under `docs/studies/` (the study pages), in `README.md` (between its two
     figures/fig_part_shares.html     which kind of part closes the gap, in each pair
     figures/fig_layers_gpt2.html     the second pair's layer profile
     figures/fig_heads_grid.html      which heads the second pair's fine-tune changed most
-    tables/*.md                      the second study's tables, as Markdown
+    figures/fig_skill_neurons.html   the skill study: most-changed neurons against random sets
+    figures/fig_skill_kinds.html     the skill study: each kind of part, on two measures
+    figures/fig_skill_layers.html    the skill study: the MLP block of each layer
+    tables/*.md                      the second and fourth studies' tables, as Markdown
     figures/code_sample.html         the code sample, highlighted
     figures/diagram_*.html           the explainer diagrams (what a part is, a swap, a run,
                                      the controls, the edits, a result file), each with
@@ -303,7 +306,7 @@ def layer_chart(
         stands_out = p["p_vs_other_layers"] <= 0.05
         cls = "mgc-treatment" if stands_out else "mgc-bar"
         tip_v = pct(p["share"])
-        tip_l = (
+        tip_l = p.get("tip") or (
             f"Layer {p['layer']}, 95% CI {pct(p['ci95'][0])} to {pct(p['ci95'][1])}, "
             f"p = {pval(p['p_vs_other_layers'])} against the other layers"
         )
@@ -1321,6 +1324,7 @@ STUDY_PAGES = (
     "phi35-mediphi-head-swap.md",
     "gemma-270m-layer9-swaps.md",
     "gpt2-imdb-head-swap.md",
+    "gpt2-imdb-skill-swap.md",
 )
 README_START = (
     "<!-- results:start (generated from studies/_pages/readme-results.md by "
@@ -1759,6 +1763,300 @@ def build() -> dict[str, str]:
         ["", "First pair", "Second pair"], [list(row) for row in two]
     )
 
+    # --- the fourth study: which parts carry a skill (GPT-2 and gpt2-imdb, real review text)
+    s4 = load("gpt2-imdb-skill-swap/data/analysis.json")
+    t4, b4 = s4["text"], s4["behaviour"]
+    skill, controls4 = s4["skill_sources"], s4["control_sources"]
+    k4 = str(s4["main_set"])
+    names4 = {
+        "rotten_tomatoes": "Rotten Tomatoes",
+        "usenet": "Usenet",
+        "amazon_film": "Amazon",
+        "imdb": "IMDB",
+        "yelp": "Yelp",
+    }
+    if t4["rules"]["rule_0_skill_exists"]["sources"] != skill:
+        raise SystemExit("skill study: the pages say the fine-tune is better in every skill source")
+    rule2 = t4["rules"]["rule_2_most_changed_neurons"]
+    rule3 = b4["rules"]["rule_3_most_changed_neurons_behaviour"]
+    kind_rules = {k: t4["rules"][f"rule_1_{k}"] for k in ("mlp_all", "attn_all", "ends")}
+    verdicts = (
+        rule2["holds"],
+        rule3["holds"],
+        kind_rules["mlp_all"]["holds"],
+        kind_rules["attn_all"]["holds"],
+        kind_rules["ends"]["holds"],
+    )
+    if verdicts != (True, False, True, True, False) or not s4["all_valid"]:
+        raise SystemExit("skill study: the pages state other verdicts than the data holds")
+    sets4 = {"text": t4["neuron_sets"][k4], "behaviour": b4["neuron_sets"][k4]}
+    n_sets = sets4["text"]["random"]["draws"]
+    rows = []
+    for key, name, note in (
+        ("text", "Real review text", "the skill"),
+        ("behaviour", "The fine-tune's own continuations", "the measure of the head-swap studies"),
+    ):
+        row, top = sets4[key], sets4[key]["most_changed"]
+        rows.append(
+            {
+                "name": name,
+                "note": note,
+                "controls": row["random_shares"],
+                "control_tips": [
+                    (
+                        pct(v),
+                        f"{name}: random set of {int(k4):,} neurons, number {i + 1} of {n_sets}",
+                    )
+                    for i, v in enumerate(row["random_shares"])
+                ],
+                "cloud_label": (
+                    f"{n_sets} random sets of {int(k4):,} neurons: "
+                    f"{pct(row['random']['min'])} to {pct(row['random']['max'])}"
+                ),
+                "highlight": {
+                    "value": top["share"],
+                    "label": f"{int(k4):,} most-changed neurons",
+                    "value_text": pct(top["share"]),
+                    "tip_value": pct(top["share"]),
+                    "tip_label": (
+                        f"{name}: the {int(k4):,} neurons gpt2-imdb changed most, 95% CI "
+                        f"{pct(top['ci95'][0])} to {pct(top['ci95'][1])}"
+                    ),
+                },
+            }
+        )
+    svgs["skill-neurons"] = strip_rows(
+        rows=rows,
+        domain=(0.10, 0.40),
+        ticks=[0.1, 0.2, 0.3, 0.4],
+        tick_fmt=lambda t: pct(t, 0),
+        title=(
+            "Share of the fine-tune's effect that comes with the most-changed quarter of its "
+            "MLP neurons, against random quarters, on two measures"
+        ),
+    )
+    data_rows = []
+    for key, name in (("text", "Real review text"), ("behaviour", "Own continuations")):
+        row = sets4[key]
+        data_rows.append(
+            [f"{name}: {int(k4):,} most-changed neurons", pct(row["most_changed"]["share"])]
+        )
+        data_rows += [
+            [f"{name}: random set {i + 1}", pct(v)] for i, v in enumerate(row["random_shares"])
+        ]
+    out["figures/fig_skill_neurons.html"] = figure(
+        "fig-skill-neurons",
+        svgs["skill-neurons"],
+        "Share of the fine-tune's effect that comes with a quarter of its MLP neurons, copied "
+        "into the base. Orange: the neurons the fine-tune changed most. Grey: random sets of "
+        "the same size. Top: scored on the real text of film reviews the fine-tune did not "
+        "train on. Bottom: scored on the fine-tune's own continuations. Both are pooled over "
+        "the three sources of unseen film reviews.",
+        table(["Neurons copied", "Share of the full swap's effect"], data_rows),
+    )
+
+    kinds4 = [
+        ("mlp_all", "All MLP blocks"),
+        ("attn_all", "All attention heads"),
+        ("ends", "Embedding and output head"),
+    ]
+    panels = [
+        {
+            "name": name,
+            "note": "",
+            "rows": [
+                {
+                    "label": label,
+                    "value": m["parts"][key]["share"],
+                    "value_text": pct(m["parts"][key]["share"]),
+                    "emphasis": False,
+                    "tip_label": (
+                        f"{name}, {label[0].lower()}{label[1:]}, 95% CI "
+                        f"{pct(m['parts'][key]['ci95'][0])} to {pct(m['parts'][key]['ci95'][1])}"
+                    ),
+                }
+                for key, label in kinds4
+            ],
+        }
+        for name, m in (("Real review text", t4), ("The fine-tune's own continuations", b4))
+    ]
+    svgs["skill-kinds"] = part_bars(
+        panels, "Share of the fine-tune's effect that comes with each kind of part, on two measures"
+    )
+    out["figures/fig_skill_kinds.html"] = figure(
+        "fig-skill-kinds",
+        svgs["skill-kinds"],
+        "Share of the fine-tune's effect that comes with one kind of part, on the two "
+        "measures, pooled over the three sources of unseen film reviews. The shares of a "
+        "measure can sum to more than 100%: the parts overlap. \u201cEmbedding and output "
+        "head\u201d includes the final norm.",
+        table(
+            ["Parts copied", "Real review text", "The fine-tune's own continuations"],
+            [
+                [label, pct(t4["parts"][key]["share"]), pct(b4["parts"][key]["share"])]
+                for key, label in kinds4
+            ],
+        ),
+    )
+
+    def ci_text(ci: list[float], fmt=pct) -> str:
+        return f"{fmt(ci[0])} to {fmt(ci[1])}"
+
+    full4 = t4["full_swap"]
+    out["tables/skill_sources.md"] = md_table(
+        ["Source of reviews", "Base", "Fine-tune", "Difference", "95% CI", "p"],
+        [
+            [
+                f"**{names4[g]}**" if g in skill else f"{names4[g]} (control)",
+                signed(full4[g]["base_mean"]),
+                signed(full4[g]["fine_tune_mean"]),
+                f"**{signed(full4[g]['effect'])}**" if g in skill else signed(full4[g]["effect"]),
+                ci_text(full4[g]["ci95"], signed),
+                pval(full4[g]["p_permutation"]),
+            ]
+            for g in t4["sources"]
+        ],
+    )
+
+    def sham_range(name: str) -> str:
+        lows = [t4["parts"][name]["harness"][g]["sham_effects"]["min"] for g in skill]
+        highs = [t4["parts"][name]["harness"][g]["sham_effects"]["max"] for g in skill]
+        return f"{signed(min(lows))} to {signed(max(highs))}"
+
+    kind_labels = (
+        ("mlp_all", "All 12 MLP blocks"),
+        ("attn_all", "All 144 heads"),
+        ("ends", "Embedding, output head, final norm"),
+    )
+    out["tables/skill_kinds.md"] = md_table(
+        ["Parts copied from gpt2-imdb", "Share of the gain", "95% CI"] + [names4[g] for g in skill],
+        [
+            [label, pct(t4["parts"][key]["share"]), ci_text(t4["parts"][key]["ci95"])]
+            + [pct(t4["parts"][key]["by_source"][g]["share"]) for g in skill]
+            for key, label in kind_labels
+        ],
+    )
+    out["tables/skill_kinds_test.md"] = md_table(
+        [
+            "Parts copied from gpt2-imdb",
+            "Effect in the three sources",
+            "24 random changes of the same size",
+            "p in each source",
+            "Rule",
+        ],
+        [
+            [
+                label,
+                ", ".join(signed(kind_rules[key]["by_source"][g]["effect"]) for g in skill),
+                sham_range(key),
+                ", ".join(pval(kind_rules[key]["by_source"][g]["p_vs_shams"]) for g in skill),
+                "**holds**" if kind_rules[key]["holds"] else "does not hold",
+            ]
+            for key, label in kind_labels
+        ],
+    )
+
+    def set_rows(m: dict, sources: list[str]) -> list[list[str]]:
+        rows = []
+        for k, row in m["neuron_sets"].items():
+            top, main = row["most_changed"], k == k4
+            rows.append(
+                [
+                    f"**{int(k):,} most changed**" if main else f"{int(k):,} most changed",
+                    f"**{pct(top['share'])}** (95% CI {ci_text(top['ci95'])})"
+                    if main
+                    else pct(top["share"]),
+                    f"{pct(row['random']['min'])} to {pct(row['random']['max'])}",
+                    f"{top['random_sets_at_or_above']} of {row['random']['draws']}",
+                    ", ".join(pval(top["p_vs_shams_by_source"][g]) for g in sources),
+                ]
+            )
+        row, lm = m["neuron_sets"][k4], m["layer_matched"]
+        rows.append(
+            [
+                f"{int(k4):,} most changed, against sets matched by layer",
+                pct(lm["most_changed"]),
+                f"{pct(lm['matched']['min'])} to {pct(lm['matched']['max'])}",
+                f"{lm['matched_sets_at_or_above']} of {lm['matched']['draws']}",
+                ", ".join(pval(lm["p_vs_matched_by_source"][g]) for g in sources),
+            ]
+        )
+        low = row["least_changed"]
+        rows.append(
+            [
+                f"{int(k4):,} least changed",
+                pct(low["share"]),
+                "the same 24 sets",
+                f"{row['random']['draws'] - low['random_sets_at_or_below']} of "
+                f"{row['random']['draws']}",
+                "",
+            ]
+        )
+        return rows
+
+    set_headers = [
+        "Neurons copied from gpt2-imdb",
+        "Share of the full swap's effect",
+        "24 random sets of the same size",
+        "Random sets that reach as far",
+    ]
+    out["tables/skill_neuron_sets.md"] = md_table(
+        set_headers + ["p against its shams, in the three sources"], set_rows(t4, skill)
+    )
+    out["tables/skill_neuron_sets_behaviour.md"] = md_table(
+        set_headers + ["p against its shams, in the five sources"], set_rows(b4, b4["sources"])
+    )
+    out["tables/skill_controls.md"] = md_table(
+        ["Parts copied from gpt2-imdb"] + [names4[g] for g in controls4],
+        [
+            [label] + [pct(t4["parts"][key]["by_source"][g]["share"]) for g in controls4]
+            for key, label in (
+                ("mlp_all", "All 12 MLP blocks"),
+                ("attn_all", "All 144 heads"),
+                ("ends", "Embedding, output head, final norm"),
+                (f"ntop_k{k4}", f"The {int(k4):,} most-changed neurons"),
+            )
+        ]
+        + [
+            [f"24 random sets of {int(k4):,} neurons"]
+            + [
+                f"{pct(sets4['text']['random_by_source'][g]['min'])} to "
+                f"{pct(sets4['text']['random_by_source'][g]['max'])}"
+                for g in controls4
+            ]
+        ],
+    )
+    # A block stands out only if it does in every skill source; with 11 shams none can.
+    lp4 = [
+        {
+            "layer": r["layer"],
+            "share": r["share"],
+            "ci95": r["ci95"],
+            "p_vs_other_layers": max(r["p_vs_other_layers"][g] for g in skill),
+            "tip": f"MLP block of layer {r['layer']}, 95% CI {ci_text(r['ci95'])}",
+        }
+        for r in t4["layer_profile"]
+    ]
+    if any(r["p_vs_other_layers"] <= 0.05 for r in lp4):
+        raise SystemExit("skill study: the caption says no MLP block stands out")
+    out["figures/fig_skill_layers.html"] = figure(
+        "fig-skill-layers",
+        layer_chart(
+            lp4,
+            "Share of the fine-tune's gain that comes with the MLP block of each layer",
+            lo=0.0,
+            hi=0.16,
+            ticks=(0.0, 0.05, 0.10, 0.15),
+        ),
+        "Share of the fine-tune's gain on unseen film reviews that comes with one MLP block "
+        "of gpt2-imdb, copied into GPT-2. With the other 11 blocks as shams the smallest "
+        f"possible p is {pval(1 / len(lp4))}, so no block can be shown to stand out.",
+        table(
+            ["Layer", "Share of the gain", "95% CI"],
+            [[str(r["layer"]), pct(r["share"]), ci_text(r["ci95"])] for r in lp4],
+        ),
+    )
+
     out["figures/parts_diagram.html"] = parts_diagram()
     out["figures/code_sample.html"] = code_sample()
     svgs["parts"] = out["figures/parts_diagram.html"].strip()
@@ -1930,6 +2228,65 @@ def build() -> dict[str, str]:
         "full_swap_diff": "0",
     }
 
+    # The fourth study's page.
+    unseen = load("gpt2-imdb-skill-swap/data/check_unseen.json")
+    searched = unseen["by_source"]
+    if any(searched[g]["found_in_imdb"] for g in skill) or not unseen["search_works"]:
+        raise SystemExit("the fourth study's page says no unseen item is in IMDB")
+    if not s4["all_valid"] or t4["full_swap_reproduces_donor_within"]:
+        raise SystemExit("the fourth study's page says every result is valid, the full swap exact")
+    if b4["full_swap_reproduces_donor_within"] or rule3["n_shams"] != rule2["n_shams"]:
+        raise SystemExit("the fourth study's page gives one number of shams for rules 2 and 3")
+    passing = [kind_rules[k]["by_source"][g] for k in ("mlp_all", "attn_all") for g in skill]
+    sham_reach = max(max(abs(v["sham_min"]), abs(v["sham_max"])) for v in passing)
+    ends4 = [kind_rules["ends"]["by_source"][g] for g in skill]
+    if any(v["sham_max"] >= 0 for v in ends4):
+        raise SystemExit("the fourth study's page says every sham of the ends is a loss")
+    kept4 = {
+        role: {x["kept"] for x in s4["items"]["sources"] if x["role"] == role}
+        for role in ("skill", "control")
+    }
+    if any(len(v) != 1 for v in kept4.values()):
+        raise SystemExit("the fourth study's page gives one number of items per kind of source")
+    profile4 = [p["share"] for p in t4["layer_profile"]]
+    matched4, matched_b4 = t4["layer_matched"], b4["layer_matched"]
+    s4_page = {
+        "n_tests": str(len(verdicts)),
+        "n_hold": str(sum(verdicts)),
+        "threshold": f"{rule2['threshold']:.2f}",
+        "rule2_shams": str(rule2["n_shams"]),
+        "noise_n": str(rule2["n_shams"] - n_sets),
+        "kind_min_p": pval(kind_rules["mlp_all"]["smallest_possible_p"]),
+        "rule2_min_p": pval(rule2["smallest_possible_p"]),
+        "kind_sham_bound": f"{math.ceil(sham_reach * 100) / 100:.2f}",
+        "kind_effect_min": f"{min(v['effect'] for v in passing):.2f}",
+        "kind_effect_max": f"{max(v['effect'] for v in passing):.2f}",
+        "ends_above_zero_n": str(sum(v["interval_above_zero"] for v in ends4)),
+        "ends_sham_cost_min": f"{min(-v['sham_max'] for v in ends4):.2f}",
+        "ends_sham_cost_max": f"{max(-v['sham_min'] for v in ends4):.2f}",
+        "matched_min": pct(matched4["matched"]["min"]),
+        "matched_max": pct(matched4["matched"]["max"]),
+        "matched_n": str(matched_b4["matched"]["draws"]),
+        "bottom": pct(sets4["text"]["least_changed"]["share"]),
+        "nall": pct(t4["parts"]["nall"]["share"]),
+        "layer_min": pct(min(profile4)),
+        "layer_max": pct(max(profile4)),
+        "beh_matched_as_far": str(matched_b4["matched_sets_at_or_above"]),
+        "margin_points": str(
+            round((sets4["text"]["most_changed"]["share"] - sets4["text"]["random"]["max"]) * 100)
+        ),
+        "full_swap_diff": "0",
+        "imdb_searched": f"{sum(unseen['imdb_reviews_searched'].values()):,}",
+        "unseen_searched": f"{sum(searched[g]['items'] for g in skill):,}",
+        "imdb_found": str(searched["imdb"]["found_in_imdb"]),
+        "per_skill": str(kept4["skill"].pop()),
+        "per_control": str(kept4["control"].pop()),
+        "n_empty": str(s4["donor_continuations"]["empty"]),
+        "n_items_behaviour": f"{b4['n_items']:,}",
+        "hours": str(round(max(s4["seconds"].values()) / 3600)),
+        "threads": str(s4["threads"]),
+    }
+
     data = {
         "s1": {
             "n_items": f"{s1['n_items']:,}",
@@ -1990,6 +2347,36 @@ def build() -> dict[str, str]:
             "text_ends": {g: signed(t3["parts"]["ends"]["effect_by_source"][g]) for g in src3},
             **s3_page,
         },
+        "s4": {
+            "n_items": f"{s4['items']['n_items']:,}",
+            "n_swaps": str(s4["n_arms"]),
+            "n_results": str(sum(s4["n_results"].values())),
+            "n_sources": str(len(skill)),
+            "gain_min": signed(min(full4[g]["effect"] for g in skill), 2),
+            "gain_max": signed(max(full4[g]["effect"] for g in skill), 2),
+            "mlp_all": pct(t4["parts"]["mlp_all"]["share"]),
+            "attn_all": pct(t4["parts"]["attn_all"]["share"]),
+            "ends": pct(t4["parts"]["ends"]["share"]),
+            "kind_shams": str(kind_rules["mlp_all"]["n_shams"]),
+            "kind_p": pval(
+                max(v["p_vs_shams"] for v in kind_rules["mlp_all"]["by_source"].values())
+            ),
+            "k": f"{int(k4):,}",
+            "n_neurons": f"{s4['n_neurons']:,}",
+            "top": pct(sets4["text"]["most_changed"]["share"]),
+            "rand_min": pct(sets4["text"]["random"]["min"]),
+            "rand_max": pct(sets4["text"]["random"]["max"]),
+            "rand_n": str(n_sets),
+            "top_p": pval(max(v["p_vs_shams"] for v in rule2["by_source"].values())),
+            "matched_as_far": str(t4["layer_matched"]["matched_sets_at_or_above"]),
+            "beh_top": pct(sets4["behaviour"]["most_changed"]["share"]),
+            "beh_rand_min": pct(sets4["behaviour"]["random"]["min"]),
+            "beh_rand_max": pct(sets4["behaviour"]["random"]["max"]),
+            "beh_as_far": str(sets4["behaviour"]["most_changed"]["random_sets_at_or_above"]),
+            "beh_ends": pct(b4["parts"]["ends"]["share"]),
+            "beh_attn_all": pct(b4["parts"]["attn_all"]["share"]),
+            **s4_page,
+        },
         "models": [
             {
                 "name": m["model"],
@@ -2010,7 +2397,10 @@ def build() -> dict[str, str]:
             }
             for m in models
         ],
-        "n_studies": "3",
+        "n_studies": "4",
+        # One in the first study (the most-changed heads) and each rule of the fourth that holds.
+        "n_established": str(1 + sum(verdicts)),
+        "n_established_pairs": "two",
         "n_questions": f"{s1['n_items'] + s2_items:,}",
         "n_models": str(sum(m["passed"] for m in models)),
         "n_layouts": str(len(layouts)),

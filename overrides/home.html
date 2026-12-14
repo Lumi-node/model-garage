@@ -53,8 +53,8 @@
         <p class="mg-stat__label">questions scored, from five public benchmarks</p>
       </div>
       <div class="mg-stat">
-        <p class="mg-stat__value">1</p>
-        <p class="mg-stat__label">result marked established so far. The bar is a baseline, sham controls, a read-back and a second independent measurement</p>
+        <p class="mg-stat__value">{{ d.n_established }}</p>
+        <p class="mg-stat__label">results marked established so far, on {{ d.n_established_pairs }} pairs of models. The bar is a baseline, sham controls, a read-back and a second independent measurement</p>
       </div>
     </div>
   </section>
@@ -194,9 +194,9 @@
           <h2>What it has measured so far</h2>
         </div>
         <p class="mg-sec__lead">
-          Three studies on public models and public data. One result meets the full
-          standard on its pair of models, and did not repeat on a second pair. The others are
-          reported as what they are, including the ones the controls took away.
+          Four studies on public models and public data. Two meet the full standard, each
+          on its own pair of models, and the first of them did not repeat on a second pair.
+          The rest is reported as what it is, including the results the controls took away.
         </p>
       </div>
 
@@ -326,6 +326,41 @@
         <div class="mg-study__figs">
           {% include "partials/figures/fig_two_pairs.html" %}
           {% include "partials/figures/fig_part_shares.html" %}
+        </div>
+      </article>
+
+      <article class="mg-study">
+        <div class="mg-study__text">
+          <p class="mg-eyebrow">Study 04 / GPT-2 and gpt2-imdb</p>
+          <h3>Which parts carry a skill</h3>
+          <p>
+            This fine-tune is measurably better than its base at something: the text of film
+            reviews it did not train on. <strong>The MLP blocks carry {{ d.s4.mlp_all }} of
+            that gain and the heads {{ d.s4.attn_all }}</strong>, each beyond
+            {{ d.s4.kind_shams }} random changes of the same size, in every source.
+          </p>
+          <p>
+            <strong>The quarter of the MLP neurons it changed most carries
+            {{ d.s4.top }}.</strong> {{ d.s4.rand_n }} random quarters carry
+            {{ d.s4.rand_min }} to {{ d.s4.rand_max }}, and none reaches it in any source.
+            The margin is small.
+          </p>
+          <p>
+            <strong>What it does not show:</strong> that the skill sits only there, or that
+            this holds beyond one pair and one skill. On the measure of the earlier studies
+            the same neurons do not stand out: {{ d.s4.beh_top }} against
+            {{ d.s4.beh_rand_min }} to {{ d.s4.beh_rand_max }}.
+          </p>
+          <p class="mg-study__meta">
+            {{ d.s4.n_swaps }} swaps on each of 2 measures, all valid<br>
+            {{ d.s4.n_items }} review openings, {{ d.s4.n_sources }} sources of unseen film reviews<br>
+            p = {{ d.s4.top_p }} against the controls in each source
+          </p>
+          <a class="mg-link mg-study__more" href="{{ 'studies/gpt2-imdb-skill-swap/' | url }}">Read the study</a>
+        </div>
+        <div class="mg-study__figs">
+          {% include "partials/figures/fig_skill_neurons.html" %}
+          {% include "partials/figures/fig_skill_kinds.html" %}
         </div>
       </article>
     </div>

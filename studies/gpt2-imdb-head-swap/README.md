@@ -33,7 +33,8 @@ The whole run has been repeated this way from a clean clone, with the package fr
 a CPU. The items came out with the published hash and all 162 results were valid. Set
 against `data/analysis.json`, every count, p-value and verdict was the same, and every
 other number agreed to within 0.00003. This repeats the calculation, not the experiment:
-the models and the items are the same ones.
+the models and the items are the same ones. Version 0.2.1 of the package gave the same
+numbers as 0.2.0.
 
 `prep_items.py` should report the item hash in `data/analysis.json` (`items.sha256`). The
 item file holds token ids and row numbers, and is not in the repository: the reviews belong

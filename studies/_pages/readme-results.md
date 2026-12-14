@@ -60,3 +60,29 @@ before the run.
   evidence it is not a general property of fine-tunes.
 - The scripts are in [`studies/gpt2-imdb-head-swap/`](https://github.com/Lumi-node/model-garage/tree/main/studies/gpt2-imdb-head-swap), so the
   study can be run again.
+
+### Which parts carry a skill
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Lumi-node/model-garage/main/docs/assets/figures/skill-neurons-dark.svg">
+    <img src="https://raw.githubusercontent.com/Lumi-node/model-garage/main/docs/assets/figures/skill-neurons-light.svg" alt="Scored on real review text, the {{ d.s4.k }} most-changed neurons carry {{ d.s4.top }} of the fine-tune's gain, beyond all {{ d.s4.rand_n }} random sets at {{ d.s4.rand_min }} to {{ d.s4.rand_max }}. Scored on the fine-tune's own continuations they carry {{ d.s4.beh_top }}, inside the {{ d.s4.rand_n }} random sets at {{ d.s4.beh_rand_min }} to {{ d.s4.beh_rand_max }}" width="720">
+  </picture>
+</p>
+
+gpt2-imdb predicts the text of film reviews better than GPT-2 does, including reviews it did
+not train on. Copying its parts into GPT-2 shows which parts carry that gain ({{ d.s4.n_swaps }} swaps on
+each of two measures, {{ d.s4.n_items }} review openings, three sources of unseen film reviews and two
+controls). The rules for "it holds" were written down before the run.
+
+- **The MLP blocks carry {{ d.s4.mlp_all }} of the gain and the heads {{ d.s4.attn_all }}.** Each is beyond all {{ d.s4.kind_shams }}
+  random changes of the same size, in every source (p = {{ d.s4.kind_p }}).
+- **The quarter of the MLP neurons the fine-tune changed most carries {{ d.s4.top }}.** {{ d.s4.rand_n }} random
+  quarters carry {{ d.s4.rand_min }} to {{ d.s4.rand_max }}, and none reaches it in any source (p = {{ d.s4.top_p }}). The margin
+  is small.
+- The embedding with the output head and final norm does not pass its rule ({{ d.s4.ends }}).
+- **Not shown:** that the skill sits only in these parts, or that this holds beyond one pair
+  and one skill. Scored on the fine-tune's own continuations, the measure of the earlier
+  studies, the same neurons do not stand out ({{ d.s4.beh_top }} against {{ d.s4.beh_rand_min }} to {{ d.s4.beh_rand_max }}).
+- The scripts are in [`studies/gpt2-imdb-skill-swap/`](https://github.com/Lumi-node/model-garage/tree/main/studies/gpt2-imdb-skill-swap), so the
+  study can be run again.

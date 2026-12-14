@@ -195,7 +195,7 @@ run, not a null result. A run without shams can be valid: its result file then s
 ## What it has measured
 
 <!-- results:start (generated from studies/_pages/readme-results.md by scripts/build_site_figures.py; edit that file) -->
-Three studies on public models and public data. The full write-ups, with every number
+Four studies on public models and public data. The full write-ups, with every number
 and the data behind each figure, are on the [studies pages](https://lumi-node.github.io/model-garage/studies/).
 
 ### Where a fine-tune's change sits
@@ -253,6 +253,32 @@ before the run.
 - **Not shown:** why the two pairs differ. The first result holds on its pair; on this
   evidence it is not a general property of fine-tunes.
 - The scripts are in [`studies/gpt2-imdb-head-swap/`](https://github.com/Lumi-node/model-garage/tree/main/studies/gpt2-imdb-head-swap), so the
+  study can be run again.
+
+### Which parts carry a skill
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Lumi-node/model-garage/main/docs/assets/figures/skill-neurons-dark.svg">
+    <img src="https://raw.githubusercontent.com/Lumi-node/model-garage/main/docs/assets/figures/skill-neurons-light.svg" alt="Scored on real review text, the 9,216 most-changed neurons carry 32.9% of the fine-tune's gain, beyond all 24 random sets at 24.4% to 29.7%. Scored on the fine-tune's own continuations they carry 25.5%, inside the 24 random sets at 14.3% to 28.7%" width="720">
+  </picture>
+</p>
+
+gpt2-imdb predicts the text of film reviews better than GPT-2 does, including reviews it did
+not train on. Copying its parts into GPT-2 shows which parts carry that gain (118 swaps on
+each of two measures, 1,600 review openings, three sources of unseen film reviews and two
+controls). The rules for "it holds" were written down before the run.
+
+- **The MLP blocks carry 65.0% of the gain and the heads 28.4%.** Each is beyond all 24
+  random changes of the same size, in every source (p = 0.04).
+- **The quarter of the MLP neurons the fine-tune changed most carries 32.9%.** 24 random
+  quarters carry 24.4% to 29.7%, and none reaches it in any source (p = 0.034). The margin
+  is small.
+- The embedding with the output head and final norm does not pass its rule (9.8%).
+- **Not shown:** that the skill sits only in these parts, or that this holds beyond one pair
+  and one skill. Scored on the fine-tune's own continuations, the measure of the earlier
+  studies, the same neurons do not stand out (25.5% against 14.3% to 28.7%).
+- The scripts are in [`studies/gpt2-imdb-skill-swap/`](https://github.com/Lumi-node/model-garage/tree/main/studies/gpt2-imdb-skill-swap), so the
   study can be run again.
 <!-- results:end -->
 

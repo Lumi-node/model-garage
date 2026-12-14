@@ -37,8 +37,11 @@ away are published next to the ones that held. See the [studies](studies/index.m
 ## Where it stands
 
 - **Shown:** where one fine-tune's change sits among the attention heads of its base model.
-- **Not yet shown:** that a part carries a skill from one model to another; a model rebuilt
-  from sorted parts.
+  In a second pair, [which parts carry](studies/gpt2-imdb-skill-swap.md) a fine-tune's gain
+  on text it did not train on: the MLP blocks most of it, the heads part of it, and the
+  neurons it changed most a little more than random neurons.
+- **Not yet shown:** that either holds beyond its own pair; a skill carried between models
+  that are not a base and its fine-tune; a model rebuilt from sorted parts.
 - **Tested and not found:** the same pattern in a second pair of models. The
   [same test](studies/gpt2-imdb-head-swap.md) on GPT-2 and gpt2-imdb did not repeat it.
 - **Withdrawn:** the conclusions of the [earlier drafts](research/index.md) that did not hold

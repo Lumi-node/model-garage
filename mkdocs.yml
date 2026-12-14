@@ -129,6 +129,7 @@ nav:
     - "Where a fine-tune's change sits": studies/phi35-mediphi-head-swap.md
     - "A result the controls took away": studies/gemma-270m-layer9-swaps.md
     - "The same test on a second pair": studies/gpt2-imdb-head-swap.md
+    - "Which parts carry a skill": studies/gpt2-imdb-skill-swap.md
   - Earlier drafts:
     - Overview: research/index.md
     - "Blades: Capability Transfer": research/blades.md
