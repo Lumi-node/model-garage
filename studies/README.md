@@ -9,17 +9,26 @@ and the landing page.
 | `gemma-270m-layer9-swaps/data/summary.json` | Five swaps at layer 9 of gemma-3-270m, with the effect of every sham edit |
 | `gpt2-imdb-head-swap/` | The first study's test on GPT-2 and gpt2-imdb: the scripts that build the items, run the 81 swaps and write `data/analysis.json`, with that file |
 | `selfcheck/data/models.json` | Self-check results for the seven models listed on the site |
+| `_pages/` | The study pages and the README's results section, as templates in which every number is a placeholder |
 
-The figures, the generated tables and the landing page's numbers are built from these files:
+The figures, the tables, the study pages, the README's results section and the landing
+page's numbers are built from these files:
 
 ```bash
-python scripts/build_site_figures.py           # rewrite the figures and numbers
-python scripts/build_site_figures.py --check   # exit 1 if they are out of date
+python scripts/build_site_figures.py           # rewrite them
+python scripts/build_site_figures.py --check   # exit 1 if any of them is out of date
 ```
 
-The docs workflow runs the check, so none of those can be deployed out of date. The numbers
-in the running text of the study pages are written by hand from the same files, and the
-workflow does not check them.
+A number in a study page is a placeholder in its template, such as `{{ d.s1.top256 }}`, and
+the script fills it from the data. A numeral typed into a template stops the script, unless
+the template's first comment declares it as a fixed fact (the size of a head set, the level
+of an interval) and gives the reason. Statements made in words, such as "every edit is
+valid", are tested by the script against the data before it writes a page. CI and the docs
+workflow run the check, so a study page cannot be merged or deployed with a numeral that is
+neither computed from these files nor declared.
+
+The check does not cover a count written as a word ("three sources"), the landing page's
+own text, the rest of the README, or the guide and research pages.
 
 These files are aggregates. `gpt2-imdb-head-swap/` also holds its scripts, so that study can
 be run again from this repository. The scripts of the two earlier studies and the full

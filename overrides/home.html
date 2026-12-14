@@ -212,7 +212,7 @@
             least close {{ d.s1.bottom256 }}.
           </p>
           <p>
-            All 1,024 heads close {{ d.s1.attn_all }}, and all 32 MLP blocks close
+            All {{ d.s1.n_heads }} heads close {{ d.s1.attn_all }}, and all {{ d.s1.n_layers }} MLP blocks close
             {{ d.s1.mlp_all }}: the two overlap. In this pair the heads to move were picked
             from the weights alone, with no scoring.
           </p>
@@ -255,7 +255,7 @@
             question sets.
           </p>
           <p class="mg-study__meta">
-            5 swaps, all valid<br>
+            {{ d.s2.n_parts }} swaps, all valid<br>
             {{ d.s2.n_items_total }} questions, 2 sources<br>
             {{ d.s2.sham_range }} sham edits per swap
           </p>
@@ -267,7 +267,7 @@
             <table class="mg-table">
               <thead>
                 <tr>
-                  <th>Part swapped at layer 9</th>
+                  <th>Part swapped at layer {{ d.s2.layer }}</th>
                   <th class="mg-num">Effect</th>
                   <th class="mg-num">p vs baseline</th>
                   <th class="mg-num">p vs shams</th>
@@ -306,7 +306,7 @@
             {{ d.s3.rand36_max }}, and {{ d.s3.rand36_as_far }} of them reach as far.
           </p>
           <p>
-            In this pair the heads carry little of the fine-tune at all: all 144 close
+            In this pair the heads carry little of the fine-tune at all: all {{ d.s3.n_heads }} close
             {{ d.s3.attn_all }}, against {{ d.s1.attn_all }} in the first pair. The MLP blocks
             close {{ d.s3.mlp_all }}, and the embedding with the final norm
             {{ d.s3.ends }}.

@@ -40,8 +40,10 @@ This is a measure of behaviour, not of skill. See [what this does not show](#wha
 
 --8<-- "overrides/partials/figures/fig_layers.html"
 
-Layers 0, 1 and 6 to 20 carry it. Layers 2 to 5 and 21 to 31 are each within 1.5 points of
-zero. Only layer 12 stands out from the other 31 layers when the three sources are pooled
+Layers 0, 1 and 6 to 20 carry it: the interval of each is above zero. Layers
+2 to 5 and 21 to 31 are each within 2 points of zero, with an interval that
+includes it. Only layer 12 stands out from the other 31 layers when the three
+sources are pooled
 (p = 0.03); by source that is p = 0.06, 0.84 and 0.03, so it does not hold in all three.
 
 ## Heads and MLP blocks overlap
@@ -93,3 +95,5 @@ attention heads and compares every result with sham edits.
 ## Data
 
 `studies/phi35-mediphi-head-swap/data/analysis.json` in the repository.
+
+<!-- GENERATED from studies/_pages/phi35-mediphi-head-swap.md by scripts/build_site_figures.py. Edit that file. -->

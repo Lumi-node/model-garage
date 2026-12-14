@@ -45,3 +45,5 @@ single head owns only its query rows and output columns; the result file records
 ## Data
 
 `studies/gemma-270m-layer9-swaps/data/summary.json` in the repository.
+
+<!-- GENERATED from studies/_pages/gemma-270m-layer9-swaps.md by scripts/build_site_figures.py. Edit that file. -->

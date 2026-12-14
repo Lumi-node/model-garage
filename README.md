@@ -194,6 +194,7 @@ run, not a null result. A run without shams can be valid: its result file then s
 
 ## What it has measured
 
+<!-- results:start (generated from studies/_pages/readme-results.md by scripts/build_site_figures.py; edit that file) -->
 Three studies on public models and public data. The full write-ups, with every number
 and the data behind each figure, are on the [studies pages](https://lumi-node.github.io/model-garage/studies/).
 
@@ -245,14 +246,15 @@ measures, 750 review openings from three sources). The rule for "it holds" was w
 before the run.
 
 - **It did not hold.** The 36 heads the fine-tune changed most close 5.5% of the gap. Twenty
-  random sets of 36 heads close −9.2% to 9.8%, and five of them reach as far (p = 0.28, 0.36
-  and 0.20 in the three sources).
+  random sets of 36 heads close −9.2% to 9.8%, and five of them reach as far
+  (p = 0.28, 0.36 and 0.20 in the three sources).
 - In this pair the heads carry little of the fine-tune at all: all 144 close 7.6%, the MLP
   blocks 54.9%, and the embedding with the final norm 50.7%.
 - **Not shown:** why the two pairs differ. The first result holds on its pair; on this
   evidence it is not a general property of fine-tunes.
 - The scripts are in [`studies/gpt2-imdb-head-swap/`](https://github.com/Lumi-node/model-garage/tree/main/studies/gpt2-imdb-head-swap), so the
   study can be run again.
+<!-- results:end -->
 
 ## Parts and edits
 

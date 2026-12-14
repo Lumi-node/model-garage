@@ -1,9 +1,10 @@
 # Studies
 
 Each study is a set of weight edits run through the [surgery harness](../guides/surgery.md)
-on public models and public data. The figures on these pages are generated from the result
-data in the repository's `studies/` folder, and the numbers in the text are taken from the
-same files.
+on public models and public data. The figures and the numbers on these pages are generated
+from the result data in the repository's
+[`studies/`](https://github.com/Lumi-node/model-garage/tree/main/studies) folder: a numeral
+typed into a page by hand stops the build, unless the page declares it as a fixed fact.
 
 ## The standard
 
@@ -36,3 +37,5 @@ listed next to the ones that held.
 - **That the first study's pattern is general.** It holds on its pair and
   [did not repeat on a second pair](gpt2-imdb-head-swap.md). Why the two differ is open.
 - **A model rebuilt from sorted parts.** Save and reload is checked; rebuilding is not.
+
+<!-- GENERATED from studies/_pages/index.md by scripts/build_site_figures.py. Edit that file. -->

@@ -111,3 +111,5 @@ one GPU.
 ## Data
 
 `studies/gpt2-imdb-head-swap/data/analysis.json` in the repository.
+
+<!-- GENERATED from studies/_pages/gpt2-imdb-head-swap.md by scripts/build_site_figures.py. Edit that file. -->

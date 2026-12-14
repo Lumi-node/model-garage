@@ -46,9 +46,12 @@ jobs:
 
       - name: Install dependencies
         run: |
-          pip install ruff
+          pip install ruff pygments
 
       - name: Check formatting
         run: |
           ruff check src/ --select I
           ruff format src/ --check
+
+      - name: Study pages and README results match the study data
+        run: python scripts/build_site_figures.py --check

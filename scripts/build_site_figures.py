@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
 """Draw the site's figures and numbers from the study result files.
 
-Every figure, the tables under `tables/` and every number on the landing page is
-generated here from `studies/*/data/*.json`, so those cannot drift from the results.
-The running text of the study pages is written by hand.
+Every figure, every table and every number on the landing page, on the study pages and
+in the README's results section is generated here from `studies/*/data/*.json`, so those
+cannot drift from the results. The study pages and the README's results are templates in
+`studies/_pages/`: a number there is a placeholder, and a numeral typed by hand stops
+this script unless the template declares it as a fixed fact with a reason.
 
     python scripts/build_site_figures.py           # rewrite the partials
     python scripts/build_site_figures.py --check   # exit 1 if they are out of date
 
-Outputs, all under `overrides/partials/`:
+Outputs under `docs/studies/` (the study pages), in `README.md` (between its two
+`results` markers), and under `overrides/partials/`:
 
     garage_data.html                 numbers, as a Jinja template to import
     figures/parts_diagram.html       the parts of a model, numbered
@@ -31,11 +34,14 @@ from __future__ import annotations
 import argparse
 import html
 import json
+import math
+import re
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 STUDIES = ROOT / "studies"
+PAGES = STUDIES / "_pages"
 OUT = ROOT / "overrides" / "partials"
 
 MINUS = "−"
@@ -52,6 +58,17 @@ def pct(x: float, digits: int = 1) -> str:
     """0.416 -> '41.6%' with a real minus sign."""
     s = f"{abs(x) * 100:.{digits}f}%"
     return (MINUS + s) if round(x * 100, digits) < 0 else s
+
+
+def spct(x: float, digits: int = 1) -> str:
+    """pct with a plus sign on a rise: 0.014 -> '+1.4%'."""
+    s = pct(x, digits)
+    return s if s.startswith(MINUS) or float(s.rstrip("%")) == 0 else "+" + s
+
+
+def and_list(items: list[str]) -> str:
+    """['a', 'b', 'c'] -> 'a, b and c'."""
+    return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
 
 
 def signed(x: float, digits: int = 3) -> str:
@@ -1180,6 +1197,153 @@ def stand_out_text(n: int) -> str:
     return "One stands out" if n == 1 else f"{n} stand out"
 
 
+# ------------------------------------------------------------------------------- pages
+#
+# The study pages and the README's results are written as templates in studies/_pages/.
+# A number in a template is a placeholder, {{ d.s1.top256 }}, filled from the same values
+# as the landing page. A numeral typed into a template stops the build unless the template
+# declares it as a fixed fact, with a reason, in its first comment.
+
+PLACEHOLDER = re.compile(r"\{\{\s*d\.([A-Za-z0-9_.]+)\s*(?:\|\s*([A-Za-z]+)\s*)?\}\}")
+FIXED_BLOCK = re.compile(r"\A<!-- fixed numbers:\n(.*?)-->\n", re.S)
+NUMERAL = re.compile(r"(?<![\w.])[−+-]?\d(?:[\d,]*\d)?(?:\.\d+)?%?(?!\w)")
+# Names that contain digits and are not numbers.
+NAMES = re.compile(
+    r"Phi-3\.5(?:-mini)?(?:-instruct)?|gemma-3-270m(?:-it)?|GPT-2|gpt2(?:-imdb)?|MedQA-USMLE"
+)
+SMALL = (
+    "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen "
+    "fifteen sixteen seventeen eighteen nineteen"
+).split()
+TENS = "twenty thirty forty fifty sixty seventy eighty ninety".split()
+
+
+def number_word(text: str) -> str:
+    """'20' -> 'twenty'. For counts that read better as words."""
+    n = int(text.replace(",", ""))
+    if n < 20:
+        return SMALL[n]
+    if n < 100:
+        return TENS[n // 10 - 2] + ("" if n % 10 == 0 else "-" + SMALL[n % 10])
+    raise SystemExit(f"no word for {text}")
+
+
+FILTERS = {
+    "word": number_word,
+    "Word": lambda s: number_word(s).capitalize(),
+    # for alt text, which is read aloud
+    "spoken": lambda s: s.replace(MINUS, "minus ").replace("+", "plus "),
+}
+
+
+def runs_text(numbers: list[int]) -> str:
+    """[0, 1, 6, 7, 8] -> '0, 1 and 6 to 8'. A run of three or more is written as a range."""
+    runs: list[list[int]] = []
+    for n in sorted(numbers):
+        if runs and n == runs[-1][-1] + 1:
+            runs[-1].append(n)
+        else:
+            runs.append([n])
+    items: list[str] = []
+    for run in runs:
+        items += [f"{run[0]} to {run[-1]}"] if len(run) >= 3 else [str(n) for n in run]
+    return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
+
+
+def fill(template: str, data: dict, name: str) -> str:
+    """Replace every placeholder with its value. A missing value stops the build."""
+
+    def value(match: re.Match) -> str:
+        node = data
+        for key in match.group(1).split("."):
+            if not isinstance(node, dict) or key not in node:
+                raise SystemExit(f"{name}: no value d.{match.group(1)}")
+            node = node[key]
+        if not isinstance(node, str):
+            raise SystemExit(f"{name}: d.{match.group(1)} is not text")
+        if match.group(2) is None:
+            return node
+        if match.group(2) not in FILTERS:
+            raise SystemExit(f"{name}: no filter {match.group(2)}")
+        return FILTERS[match.group(2)](node)
+
+    return PLACEHOLDER.sub(value, template)
+
+
+def typed_numerals(template: str) -> list[str]:
+    """The numerals a template states in its own text, outside placeholders and code."""
+    t = re.sub(r"<!--.*?-->", " ", template, flags=re.S)
+    t = re.sub(r"```.*?```", " ", t, flags=re.S)
+    t = re.sub(r"^--8<--.*$", " ", t, flags=re.M)
+    t = re.sub(r"^\s*\d+\. ", " ", t, flags=re.M)  # the numbers of a numbered list
+    t = re.sub(r"`[^`\n]*`", " ", t)
+    t = re.sub(r"\]\([^)]*\)", "]", t)
+    t = re.sub(r'<img\b[^>]*\balt="([^"]*)"[^>]*>', r" \1 ", t)
+    t = re.sub(r"<[^>]+>", " ", t)
+    t = re.sub(r"https?://\S+", " ", t)
+    t = PLACEHOLDER.sub(" ", t)
+    t = NAMES.sub(" ", t)
+    return NUMERAL.findall(t)
+
+
+def render_page(name: str, data: dict) -> str:
+    """One template, filled, after checking that it types no number it has not declared."""
+    template = (PAGES / name).read_text()
+    fixed: dict[str, str] = {}
+    block = FIXED_BLOCK.match(template)
+    if block:
+        template = template[block.end() :]
+        for line in block.group(1).strip().splitlines():
+            tokens, sep, reason = line.partition(" = ")
+            if not sep or not reason.strip():
+                raise SystemExit(f"{name}: a fixed number needs a reason: {line!r}")
+            for token in tokens.split(";"):
+                fixed[token.strip()] = reason.strip()
+    typed = typed_numerals(template)
+    undeclared = sorted({n for n in typed if n not in fixed})
+    if undeclared:
+        raise SystemExit(
+            f"studies/_pages/{name} types {', '.join(undeclared)}: use a placeholder, or "
+            "declare a fixed fact with its reason in the first comment"
+        )
+    unused = sorted(set(fixed) - set(typed))
+    if unused:
+        raise SystemExit(f"studies/_pages/{name} declares {', '.join(unused)} and does not use it")
+    return fill(template, data, name)
+
+
+GENERATED = (
+    "\n<!-- GENERATED from studies/_pages/{name} by scripts/build_site_figures.py. "
+    "Edit that file. -->\n"
+)
+STUDY_PAGES = (
+    "index.md",
+    "phi35-mediphi-head-swap.md",
+    "gemma-270m-layer9-swaps.md",
+    "gpt2-imdb-head-swap.md",
+)
+README_START = (
+    "<!-- results:start (generated from studies/_pages/readme-results.md by "
+    "scripts/build_site_figures.py; edit that file) -->\n"
+)
+README_END = "<!-- results:end -->\n"
+
+
+def render_pages(data: dict) -> dict[str, str]:
+    out = {}
+    for name in STUDY_PAGES:
+        out[f"@docs/studies/{name}"] = render_page(name, data) + GENERATED.format(name=name)
+    readme = (ROOT / "README.md").read_text()
+    if readme.count(README_START) != 1 or readme.count(README_END) != 1:
+        raise SystemExit("README.md has lost the markers around its results")
+    head, rest = readme.split(README_START)
+    tail = rest.split(README_END)[1]
+    out["@README.md"] = (
+        head + README_START + render_page("readme-results.md", data) + README_END + tail
+    )
+    return out
+
+
 def build() -> dict[str, str]:
     s1 = load("phi35-mediphi-head-swap/data/analysis.json")
     s2 = load("gemma-270m-layer9-swaps/data/summary.json")
@@ -1638,6 +1802,134 @@ def build() -> dict[str, str]:
         swaps.append(row)
     s2_items = sum(v["n_items"] for v in s2["parts"]["mlp_block"]["by_source"].values())
     n_shams = [part["n_shams"] for part in s2["parts"].values()]
+
+    # The first study's page. Each statement the page makes in words is checked here.
+    if not s1["all_valid"] or s1["full_swap_reproduces_donor_within"] != 0.0:
+        raise SystemExit("the first study's page says every edit is valid and the full swap exact")
+    phi = next(m for m in models if m["model"] == s1["target"])["layout"]
+    noise1 = s1["noise_arms"]
+    # A layer carries part of the change when its interval is above zero.
+    carry = [p for p in lp if p["ci95"][0] > 0]
+    level = [p for p in lp if p["ci95"][0] <= 0 <= p["ci95"][1]]
+    if len(carry) + len(level) != len(lp):
+        raise SystemExit("the first study's page has no words for a layer below zero")
+    standout = [p for p in lp if p["p_vs_other_layers"] <= 0.05]
+    if len(standout) != 1:
+        raise SystemExit("the first study's page names one layer that stands out")
+    standout_by_source = s1["layer_p_vs_other_layers_by_source"][str(standout[0]["layer"])]
+    noise_attn = {signed(e) for e in noise1["attn_all"]["effects"]}
+    if len(noise_attn) != 1:
+        raise SystemExit("the first study's page gives one value for the noise edits at all heads")
+    heads_mlp = [parts[k]["share"] for k in ("attn_all", "mlp_all")]
+    if any(abs(v - 0.70) > 0.05 for v in heads_mlp):
+        raise SystemExit("the first study's page says heads and MLP blocks each close about 70%")
+
+    def head_set(k: str) -> dict:
+        h = s1["head_sets"][k]
+        return {
+            "top": pct(h["most_changed"]),
+            "rand_min": pct(h["random_min"]),
+            "rand_max": pct(h["random_max"]),
+            "rand_n": str(h["random_draws"]),
+            "p": pval(h["most_changed_p_vs_random"]),
+        }
+
+    s1_page = {
+        "n_layers": str(phi["n_layers"]),
+        "heads_per_layer": str(phi["n_heads"]),
+        "n_heads": f"{phi['n_layers'] * phi['n_heads']:,}",
+        "head_change_min": pct(s1["head_change"]["smallest"]),
+        "head_change_max": pct(s1["head_change"]["largest"]),
+        "base_mean": signed(s1["baseline_mean"]),
+        "donor_mean": signed(s1["donor_mean"]),
+        "top256_lo": pct(hs["most_changed_ci95"][0]),
+        "top256_hi": pct(hs["most_changed_ci95"][1]),
+        "k128": head_set("128"),
+        "k512": head_set("512"),
+        "noise256_n": str(noise1["top_k256"]["n"]),
+        "controls256_n": str(hs["random_draws"] + noise1["top_k256"]["n"]),
+        "layers_carry": runs_text([p["layer"] for p in carry]),
+        "layers_flat": runs_text([p["layer"] for p in level]),
+        "flat_points": str(math.ceil(max(abs(p["share"]) for p in level) * 100)),
+        "standout_layer": str(standout[0]["layer"]),
+        "standout_p": f"{standout[0]['p_vs_other_layers']:.2f}",
+        "standout_p_sources": (
+            ", ".join(f"{standout_by_source[g]:.2f}" for g in s1["sources"][:-1])
+            + f" and {standout_by_source[s1['sources'][-1]]:.2f}"
+        ),
+        "other_layers": str(len(lp) - 1),
+        "ci": {
+            k: {"lo": pct(parts[k]["ci95"][0]), "hi": pct(parts[k]["ci95"][1])}
+            for k in ("layers_all", "attn_all", "mlp_all", "ends")
+        },
+        "about_heads_mlp": "70%",
+        "noise_attn_n": str(noise1["attn_all"]["n"]),
+        "noise_attn_effect": noise_attn.pop(),
+        "attn_all_effect": signed(noise1["attn_all"]["treatment_effect"]),
+        "mcq_gained": str(s1["mcq_full_swap"]["gained"]),
+        "mcq_lost": str(s1["mcq_full_swap"]["lost"]),
+        "full_swap_diff": "0",
+    }
+
+    # The second study's page.
+    if mlp["effect"] >= 0 or mlp["ci95"][1] >= 0:
+        raise SystemExit("the second study's page says the MLP swap lowers the score")
+    per_source = {
+        (src, part["by_source"][src]["n_items"])
+        for part in s2["parts"].values()
+        for src in ("arc_easy", "hellaswag")
+    }
+    if len(per_source) != 2:
+        raise SystemExit("the second study's page gives one number of questions per source")
+    if any(r["arc_easy"]["stands_out"] and r["hellaswag"]["stands_out"] for r in swaps):
+        raise SystemExit("the second study's page says no swap is marked established")
+    if not all(part["valid"] for part in s2["parts"].values()):
+        raise SystemExit("the landing page says every swap of the second study is valid")
+    s2_page = {
+        "layer": str(s2["layer"]),
+        "n_parts": str(len(s2["parts"])),
+        "n_hellaswag": f"{s2['parts']['mlp_block']['by_source']['hellaswag']['n_items']:,}",
+        "mlp_drop": f"{abs(mlp['effect']):.3f}",
+        "mlp_drop_lo": f"{min(abs(v) for v in mlp['ci95']):.3f}",
+        "mlp_drop_hi": f"{max(abs(v) for v in mlp['ci95']):.3f}",
+        "mlp_n_location": str(s2["parts"]["mlp_block"]["n_location_shams"]),
+        "mlp_n_noise": str(s2["parts"]["mlp_block"]["n_noise_shams"]),
+        "sham_min": signed(min(shams)),
+        "sham_max": signed(max(shams)),
+        "rows": dict(zip(labels, swaps, strict=True)),
+    }
+
+    # The third study's page.
+    top36 = p3["top_k36"]
+    kept = {src["kept"] for src in s3["items"]["sources"]}
+    if not s3["all_valid"] or len(kept) != 1:
+        raise SystemExit("the third study's page says every result is valid, with equal sources")
+    if s3["full_swap_reproduces_donor_within"] or t3["full_swap_reproduces_donor_within"]:
+        raise SystemExit("the third study's page says the full swap is exact on both measures")
+    if s3["rule"]["n_shams"] != hs3["random_draws"] + len(top36["noise_effects"]):
+        raise SystemExit("the third study's shams are not its random sets and noise edits")
+    s3_page = {
+        "n_heads": str(s3["n_heads"]),
+        "base_mean": signed(s3["base_mean"]),
+        "donor_mean": signed(s3["fine_tune_mean"]),
+        "controls36_n": str(s3["rule"]["n_shams"]),
+        "noise36_n": str(len(top36["noise_effects"])),
+        "min_p": pval(s3["rule"]["smallest_possible_p"]),
+        "top36_p_sources_and": and_list([pval(hs3["most_changed_p_by_source"][g]) for g in src3]),
+        "k18_as_far": str(s3["head_sets"]["18"]["random_sets_above_most_changed"]),
+        "k18_rand_n": str(s3["head_sets"]["18"]["random_draws"]),
+        "k72_as_far": str(s3["head_sets"]["72"]["random_sets_above_most_changed"]),
+        "k72_rand_n": str(s3["head_sets"]["72"]["random_draws"]),
+        "noise36_min": spct(min(top36["noise_shares"])),
+        "noise36_max": spct(max(top36["noise_shares"])),
+        "text_top36_p": pval(t3["rule"]["p_vs_shams"]),
+        "n_items_behaviour": f"{s3['n_items']:,}",
+        "n_empty": str(s3["items"]["donor_continuations"]["empty"]),
+        "per_source": str(kept.pop()),
+        "minutes": str(round(s3["seconds"] / 60)),
+        "full_swap_diff": "0",
+    }
+
     data = {
         "s1": {
             "n_items": f"{s1['n_items']:,}",
@@ -1660,6 +1952,7 @@ def build() -> dict[str, str]:
             "acc_donor": pct(s1["mcq"]["full"]["accuracy_treatment"]),
             "best_layer": str(max(lp, key=lambda p: p["share"])["layer"]),
             "best_layer_share": pct(max(lp, key=lambda p: p["share"])["share"]),
+            **s1_page,
         },
         "s2": {
             "n_items": f"{mlp['n_items']:,}",
@@ -1674,6 +1967,7 @@ def build() -> dict[str, str]:
             ),
             "n_items_total": f"{s2_items:,}",
             "sham_range": f"{min(n_shams)} to {max(n_shams)}",
+            **s2_page,
         },
         "s3": {
             "n_items": f"{s3['items']['n_items']:,}",
@@ -1694,6 +1988,7 @@ def build() -> dict[str, str]:
             "text": {g: signed(t3["full_swap"][g]["effect"]) for g in src3},
             "text_mlp": {g: signed(t3["parts"]["mlp_all"]["effect_by_source"][g]) for g in src3},
             "text_ends": {g: signed(t3["parts"]["ends"]["effect_by_source"][g]) for g in src3},
+            **s3_page,
         },
         "models": [
             {
@@ -1715,6 +2010,7 @@ def build() -> dict[str, str]:
             }
             for m in models
         ],
+        "n_studies": "3",
         "n_questions": f"{s1['n_items'] + s2_items:,}",
         "n_models": str(sum(m["passed"] for m in models)),
         "n_layouts": str(len(layouts)),
@@ -1723,6 +2019,7 @@ def build() -> dict[str, str]:
         "{#- GENERATED by scripts/build_site_figures.py. Do not edit. -#}\n"
         + "".join(f"{{%- set {k} = {v!r} -%}}\n" for k, v in data.items())
     )
+    out.update(render_pages(data))
     return out
 
 

@@ -87,7 +87,9 @@
      ],
      "p_vs_shams": 0.9230769230769231
     }
-   }
+   },
+   "n_location_shams": 17,
+   "n_noise_shams": 8
   },
   "mlp_block": {
    "valid": true,
@@ -172,7 +174,9 @@
      ],
      "p_vs_shams": 0.5769230769230769
     }
-   }
+   },
+   "n_location_shams": 17,
+   "n_noise_shams": 8
   },
   "layer": {
    "valid": true,
@@ -257,7 +261,9 @@
      ],
      "p_vs_shams": 0.7692307692307693
     }
-   }
+   },
+   "n_location_shams": 17,
+   "n_noise_shams": 8
   },
   "attention_head": {
    "valid": true,
@@ -340,7 +346,9 @@
      ],
      "p_vs_shams": 0.48
     }
-   }
+   },
+   "n_location_shams": 16,
+   "n_noise_shams": 8
   },
   "output_head": {
    "valid": true,
@@ -454,7 +462,9 @@
      ],
      "p_vs_shams": 0.07317073170731707
     }
-   }
+   },
+   "n_location_shams": 0,
+   "n_noise_shams": 40
   }
  }
 }

@@ -47,12 +47,17 @@ result files.
 1. Run the self-check on both models: `python -m model_garage.surgery.selfcheck <model>`.
 2. Run the edit with `Experiment.run`, with location shams and noise shams, on items from at
    least two independent sources.
-3. Put the result data in `studies/<name>/data/` and the write-up in `docs/studies/`.
+3. Put the result data in `studies/<name>/data/` and the write-up, as a template, in
+   `studies/_pages/<name>.md`.
 4. Write down what will count as the result holding before the run, and report the outcome
    either way. `studies/gpt2-imdb-head-swap/` is a complete example, with its scripts.
 
-Every figure and number on the site is generated from the files in `studies/` by
-`scripts/build_site_figures.py`. Do not type a result into a page.
+Every figure and number on the study pages is generated from the files in `studies/` by
+`scripts/build_site_figures.py`. A study page is a template in `studies/_pages/`: write a
+number as a placeholder such as `{{ d.s1.top256 }}` and add its value to the script. The
+script stops on a numeral typed into a template, unless the template's first comment
+declares it as a fixed fact with a reason. `docs/studies/*.md` and the README's results
+section are its output: do not edit them by hand.
 
 Words matter here. A result is called **established** only with a baseline, a sham control, a
 read-back that the edit was applied, and a second independent measurement. A result that
