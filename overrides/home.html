@@ -22,8 +22,8 @@
         </h1>
         <p class="mg-hero__sub">
           Model Garage edits the weights of language models part by part: heads, neurons,
-          MLP blocks, layers. Every edit runs with its controls, so a change that any random
-          edit would have made is reported as that.
+          MLP blocks, layers. Every edit runs as an experiment. Run it beside sham edits,
+          and a change that any random edit would have made is reported as that.
         </p>
         <div class="mg-hero__cta">
           <a class="mg-btn mg-btn--primary" href="{{ 'guides/surgery/' | url }}">Read the guide</a>
@@ -137,9 +137,10 @@
         </div>
         <p class="mg-sec__lead">
           An edit to a model can look like a result and be nothing: it was never applied, or
-          any change of that size would have done the same. The harness runs the same arms
-          around every edit and writes them to a result file. A run that fails a check is
-          marked invalid.
+          any change of that size would have done the same. The harness runs these arms
+          around an edit and writes them to a result file. The shams are the ones a run is
+          given, and saving and reloading is done when a run asks; the result file says
+          which of them it had. A run that fails a check is marked invalid.
         </p>
       </div>
       <div class="mg-run">

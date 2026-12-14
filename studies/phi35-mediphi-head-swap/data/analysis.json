@@ -495,7 +495,31 @@
   0.28375849855232005,
   0.3175230332128041
  ],
- "noise_arms": {},
+ "noise_arms": {
+  "attn_all": {
+   "n": 3,
+   "effects": [
+    -0.003087665689239155,
+    -0.0031947858711391663,
+    -0.002622385543398248
+   ],
+   "effect_min": -0.0031947858711391663,
+   "effect_max": -0.002622385543398248,
+   "treatment_effect": 0.030832574396035022
+  },
+  "top_k256": {
+   "n": 4,
+   "effects": [
+    -0.0014240208095748774,
+    0.0006731954349077918,
+    -0.0014522416000405935,
+    -0.0001917930015796765
+   ],
+   "effect_min": -0.0014522416000405935,
+   "effect_max": 0.0006731954349077918,
+   "treatment_effect": 0.01800033965153137
+  }
+ },
  "additivity": {
   "attn_all": 0.7120278378991403,
   "mlp_all": 0.6786702061383364,
@@ -534,5 +558,183 @@
   }
  },
  "n_arms": 77,
- "all_valid": true
+ "all_valid": true,
+ "baseline_mean": -0.2149289433294157,
+ "donor_mean": -0.17162645885492173,
+ "n_swap_arms": 77,
+ "n_noise_arms": 7,
+ "head_change": {
+  "largest": 0.0332,
+  "smallest": 0.008,
+  "measure": "norm of the change to a head's weights over the norm of those weights in the base model; the largest and smallest of the 1,024 heads, as the run's plan file rounds them"
+ },
+ "layer_p_vs_other_layers_by_source": {
+  "0": {
+   "mmlu_medical": 0.25,
+   "medqa": 0.0625,
+   "medmcqa": 0.09375
+  },
+  "1": {
+   "mmlu_medical": 0.40625,
+   "medqa": 0.375,
+   "medmcqa": 0.46875
+  },
+  "2": {
+   "mmlu_medical": 1.0,
+   "medqa": 0.09375,
+   "medmcqa": 0.8125
+  },
+  "3": {
+   "mmlu_medical": 0.625,
+   "medqa": 1.0,
+   "medmcqa": 0.84375
+  },
+  "4": {
+   "mmlu_medical": 0.90625,
+   "medqa": 0.40625,
+   "medmcqa": 0.75
+  },
+  "5": {
+   "mmlu_medical": 0.8125,
+   "medqa": 0.8125,
+   "medmcqa": 0.71875
+  },
+  "6": {
+   "mmlu_medical": 0.375,
+   "medqa": 0.28125,
+   "medmcqa": 0.25
+  },
+  "7": {
+   "mmlu_medical": 0.46875,
+   "medqa": 0.34375,
+   "medmcqa": 0.21875
+  },
+  "8": {
+   "mmlu_medical": 0.15625,
+   "medqa": 0.71875,
+   "medmcqa": 0.375
+  },
+  "9": {
+   "mmlu_medical": 0.34375,
+   "medqa": 0.1875,
+   "medmcqa": 0.125
+  },
+  "10": {
+   "mmlu_medical": 0.125,
+   "medqa": 0.25,
+   "medmcqa": 0.0625
+  },
+  "11": {
+   "mmlu_medical": 0.1875,
+   "medqa": 0.6875,
+   "medmcqa": 0.59375
+  },
+  "12": {
+   "mmlu_medical": 0.0625,
+   "medqa": 0.84375,
+   "medmcqa": 0.03125
+  },
+  "13": {
+   "mmlu_medical": 0.03125,
+   "medqa": 0.46875,
+   "medmcqa": 0.28125
+  },
+  "14": {
+   "mmlu_medical": 0.28125,
+   "medqa": 0.4375,
+   "medmcqa": 0.34375
+  },
+  "15": {
+   "mmlu_medical": 0.09375,
+   "medqa": 0.125,
+   "medmcqa": 0.15625
+  },
+  "16": {
+   "mmlu_medical": 0.3125,
+   "medqa": 0.5,
+   "medmcqa": 0.3125
+  },
+  "17": {
+   "mmlu_medical": 0.21875,
+   "medqa": 0.03125,
+   "medmcqa": 0.40625
+  },
+  "18": {
+   "mmlu_medical": 0.5625,
+   "medqa": 0.21875,
+   "medmcqa": 0.1875
+  },
+  "19": {
+   "mmlu_medical": 0.53125,
+   "medqa": 0.3125,
+   "medmcqa": 0.4375
+  },
+  "20": {
+   "mmlu_medical": 0.4375,
+   "medqa": 0.53125,
+   "medmcqa": 0.5
+  },
+  "21": {
+   "mmlu_medical": 0.65625,
+   "medqa": 0.75,
+   "medmcqa": 0.5625
+  },
+  "22": {
+   "mmlu_medical": 0.96875,
+   "medqa": 0.90625,
+   "medmcqa": 0.625
+  },
+  "23": {
+   "mmlu_medical": 0.75,
+   "medqa": 0.5625,
+   "medmcqa": 0.53125
+  },
+  "24": {
+   "mmlu_medical": 0.84375,
+   "medqa": 0.59375,
+   "medmcqa": 0.78125
+  },
+  "25": {
+   "mmlu_medical": 0.9375,
+   "medqa": 0.875,
+   "medmcqa": 0.875
+  },
+  "26": {
+   "mmlu_medical": 0.875,
+   "medqa": 0.625,
+   "medmcqa": 0.9375
+  },
+  "27": {
+   "mmlu_medical": 0.6875,
+   "medqa": 0.96875,
+   "medmcqa": 0.65625
+  },
+  "28": {
+   "mmlu_medical": 0.78125,
+   "medqa": 0.9375,
+   "medmcqa": 0.96875
+  },
+  "29": {
+   "mmlu_medical": 0.5,
+   "medqa": 0.78125,
+   "medmcqa": 0.6875
+  },
+  "30": {
+   "mmlu_medical": 0.59375,
+   "medqa": 0.65625,
+   "medmcqa": 0.90625
+  },
+  "31": {
+   "mmlu_medical": 0.71875,
+   "medqa": 0.15625,
+   "medmcqa": 1.0
+  }
+ },
+ "mcq_full_swap": {
+  "n_items": 750,
+  "accuracy_baseline": 0.548,
+  "accuracy_treatment": 0.5493333333333333,
+  "gained": 29,
+  "lost": 28
+ }
 }

@@ -13,8 +13,10 @@
 
 Model Garage edits the weights of language models part by part: attention heads, MLP
 neurons, MLP blocks, whole layers, the embedding and the output head. Every edit runs as an
-experiment, with a baseline, sham controls, a read-back that the edit was applied and a
-save-and-reload check. A change that any random edit would have made is reported as that.
+experiment: a baseline, the part written back into itself, and a read-back that the edit was
+applied. Sham edits and a save-and-reload check are added in the same call, and the result
+file says which of them a run had. Beside its shams, a change that any random edit would
+have made is reported as that.
 
 <p align="center">
   <picture>
@@ -167,7 +169,7 @@ The same steps are in a notebook, with a chart of the result:
 The run writes one JSON file;
 [Reading a result file](https://lumi-node.github.io/model-garage/guides/result-file/) explains every section of it.
 
-## What every run checks
+## What a run checks
 
 <p align="center">
   <picture>
@@ -176,18 +178,19 @@ The run writes one JSON file;
   </picture>
 </p>
 
-| Arm or check | What it shows |
-|---|---|
-| **Baseline**, scored twice | The untouched model, and how much the scorer moves by itself |
-| **Identity** | The part written back into itself changes nothing |
-| **Treatment**, read back | The edited weights equal the donor's, before and after scoring |
-| **Location shams** | The same edit at other places: is it these parts, or any parts? |
-| **Noise shams** | The same place changed by the same amount at random: is it the donor's content? |
-| **Nothing else changed** | Every other weight tensor keeps its checksum; the model is restored after each arm |
-| **Save and reload** | The edited model survives a round trip to disk |
+| Arm or check | In | What it shows |
+|---|---|---|
+| **Baseline**, scored twice | every run | The untouched model, and how much the scorer moves by itself |
+| **Identity** | every run | The part written back into itself changes nothing |
+| **Treatment**, read back | every run | The edited weights equal the donor's, before and after scoring |
+| **Location shams** | runs given them (`shams=`) | The same edit at other places: is it these parts, or any parts? |
+| **Noise shams** | runs given them (`shams=`) | The same place changed by the same amount at random: is it the donor's content? |
+| **Nothing else changed** | every run | Every other weight tensor keeps its checksum; the model is restored after each arm |
+| **Save and reload** | runs that ask (`recompile=True`) | The edited model survives a round trip to disk |
 
-A run is `valid` only if the checks pass. An edit that changed nothing is an invalid run, not
-a null result.
+A run is `valid` only if the checks it ran pass. An edit that changed nothing is an invalid
+run, not a null result. A run without shams can be valid: its result file then says
+`evidence.sham_control: false`, and no study here calls such a result established.
 
 ## What it has measured
 

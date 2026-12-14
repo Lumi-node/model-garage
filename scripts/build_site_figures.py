@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Draw the site's figures and numbers from the study result files.
 
-Every figure and every number on the landing page and the study pages is generated
-here from `studies/*/data/*.json`. Nothing is typed in by hand, so the site cannot
-drift from the results.
+Every figure, the tables under `tables/` and every number on the landing page is
+generated here from `studies/*/data/*.json`, so those cannot drift from the results.
+The running text of the study pages is written by hand.
 
     python scripts/build_site_figures.py           # rewrite the partials
     python scripts/build_site_figures.py --check   # exit 1 if they are out of date
@@ -1014,7 +1014,8 @@ EXPLAINERS = {
     ),
     "run": (
         run_diagram,
-        "What one run does. Each numbered arm is scored on the same items.",
+        "One run, given shams and asked to save and reload. Each numbered arm is scored on "
+        "the same items.",
     ),
     "controls": (
         controls_diagram,
@@ -1640,7 +1641,7 @@ def build() -> dict[str, str]:
     data = {
         "s1": {
             "n_items": f"{s1['n_items']:,}",
-            "n_edits": str(s1["n_arms"] + 7),
+            "n_edits": str(s1["n_arms"] + s1["n_noise_arms"]),
             "n_swaps": str(s1["n_arms"]),
             "gap": f"{s1['gap_nats_per_token']:.3f}",
             "layers_all": pct(parts["layers_all"]["share"]),

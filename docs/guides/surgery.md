@@ -17,16 +17,20 @@ instead of published.
 | **Baseline**, scored twice | The untouched model's score, and how much the scorer moves on its own |
 | **Identity** | The part written back into itself changes nothing (exactly, when the scorer is deterministic; otherwise within the scorer's own noise) |
 | **Treatment** | The edit, read back from the model before and after scoring |
-| **Location shams** | The same edit at other places: is it *these* parts, or any parts? |
-| **Noise shams** | The same place changed by the same amount at random: is it the donor's *content*? |
+| **Location shams** (when given) | The same edit at other places: is it *these* parts, or any parts? |
+| **Noise shams** (when given) | The same place changed by the same amount at random: is it the donor's *content*? |
 | **Module ran** | The edited module's forward pass was counted during scoring |
 | **Nothing else changed** | Every weight tensor the edit did not declare has the checksum it had before |
 | **Restored** | After each arm the model is exactly what it was |
 | **Recompile** (optional) | The edited model survives save and reload |
-| **Folds** | The effect on disjoint sets of items, as a check that a few items do not carry it |
+| **Folds** (with `folds=k`) | The effect on disjoint sets of items, as a check that a few items do not carry it |
 
 Every run can be saved as one JSON file; [Reading a result file](result-file.md) explains
 each section of it.
+
+The shams are the edits passed as `shams=`; a run given none has none, can still be valid,
+and says `evidence.sham_control: false` in its result. The recompile check runs with
+`recompile=True`.
 
 A run is `valid` only if the required checks pass. A run that is not valid says which
 check failed. Two cases are invalid even though every arm ran cleanly:

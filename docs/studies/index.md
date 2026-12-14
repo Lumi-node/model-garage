@@ -1,8 +1,9 @@
 # Studies
 
 Each study is a set of weight edits run through the [surgery harness](../guides/surgery.md)
-on public models and public data. The figures and numbers on these pages are generated
-from the result data in the repository's `studies/` folder.
+on public models and public data. The figures on these pages are generated from the result
+data in the repository's `studies/` folder, and the numbers in the text are taken from the
+same files.
 
 ## The standard
 
