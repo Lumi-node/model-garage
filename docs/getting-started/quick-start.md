@@ -200,7 +200,7 @@ for name, part in list(spec.parts.items())[:5]:
     print(f"  {name}: {part.part_type.value} [{part.input_dim}d]")
 ```
 
-The registry analyzes the model architecture and catalogs every extractable component — attention heads, FFN layers, embeddings, normalization layers, and the output head.
+The registry analyzes the model architecture and catalogs every extractable component — the attention block and FFN of each layer, embeddings, normalization layers, and the output head.
 
 ### Extract a component
 
