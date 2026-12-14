@@ -248,7 +248,7 @@ before the run.
   blocks 54.9%, and the embedding with the final norm 50.7%.
 - **Not shown:** why the two pairs differ. The first result holds on its pair; on this
   evidence it is not a general property of fine-tunes.
-- The scripts are in [`studies/gpt2-imdb-head-swap/`](studies/gpt2-imdb-head-swap/), so the
+- The scripts are in [`studies/gpt2-imdb-head-swap/`](https://github.com/Lumi-node/model-garage/tree/main/studies/gpt2-imdb-head-swap), so the
   study can be run again.
 
 ## Parts and edits
