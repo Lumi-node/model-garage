@@ -1,6 +1,6 @@
 # Research
 
-Model Garage grew out of three exploratory research lines. The write-ups below are drafts. **None has been peer-reviewed**, and the December 2026 review of the underlying experiments found that most of the reported results are not yet established. Each page states its current status.
+Model Garage grew out of three exploratory research lines. The write-ups below are drafts. **None has been peer-reviewed**, and the December 2026 review of the underlying experiments found that most of the reported results are not established. Each page says what the draft claimed, what stands and why the rest does not.
 
 ## Papers
 
@@ -10,7 +10,7 @@ Model Garage grew out of three exploratory research lines. The write-ups below a
 
     ---
 
-    Hidden state injection between specialized models. Preliminary: the January 2026 experiments used untrained connectors, single sampled runs and no sham control, and the headline gain did not hold on replication.
+    Hidden state injection between specialized models. Not established: the January 2026 experiments used randomly initialised connectors, single sampled runs and no sham control, and the +14.2% gain did not hold on replication.
 
     *Modules used:* `extract`, `inject`, `snapshot`, `core.hooks`
 
@@ -20,7 +20,7 @@ Model Garage grew out of three exploratory research lines. The write-ups below a
 
     ---
 
-    Per-layer expert isolation reveals that learned MoE routers show **Spearman rho = 0.069** between routing probability and expert quality. **482/896** expert-layer-domain combinations show statistically significant specialization. One model, two runs; the per-domain best expert does not reproduce.
+    Routing probability and expert quality are nearly uncorrelated on one model (Phi-mini-MoE). The PDF reports rho = -0.017 and 207 of 896 combinations significant (n=10 per cell). A rerun at n=50 gave rho = 0.069 and 482 of 896, and the paper was not updated. The per-domain best experts did not reproduce.
 
     *Modules used:* `analyze`, `core.hooks`, `registry`
 
@@ -30,7 +30,7 @@ Model Garage grew out of three exploratory research lines. The write-ups below a
 
     ---
 
-    Descriptive statistics on domain-specific FFN neuron activation. The compute-reduction estimate is withdrawn: the benchmark's sparsity mask was never applied to the model.
+    Descriptive statistics on domain-specific FFN neuron activation. The efficiency result is withdrawn: the benchmark's sparsity mask was never applied to the model, so no sparsity, quality or speed result stands.
 
     *Modules used:* `analyze`, `snapshot`, `core.hooks`
 
@@ -58,4 +58,4 @@ Kept in the repository as a record. None has been evaluated.
 
 - **[Extracted component](https://github.com/Lumi-node/model-garage/tree/main/research/extracted-components)**: the attention module of GPT-2 layer 6, as weights
 - **[Sparse autoencoder weights](https://github.com/Lumi-node/model-garage/tree/main/research/pretrained-blades)**: five autoencoders on GPT-2 hidden states
-- **[Blade principles](blades.md)**: the January 2026 working hypotheses, not established
+- **[Blade principles](blades.md)**: the January 2026 working hypotheses, withdrawn as findings

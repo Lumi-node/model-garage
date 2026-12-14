@@ -1,88 +1,49 @@
 # Blades: Compositional Capability Enhancement
 
-!!! warning "Status, December 2026: preliminary and not peer-reviewed"
-    These results come from exploratory experiments run in January 2026. A later internal review found that the injection connectors and gates were randomly initialised rather than trained, each condition was run once with sampled decoding, the test sets were small (about 8 questions, scored by keyword match), and there was no sham control. The headline gain did not hold on replication. The numbers and "rules" on this page have not been reproduced. Read them as a record of what was tried, not as findings. Controlled re-runs are planned.
+This draft paper asked whether a hidden state taken from one model can be injected into another model to add a capability. It has not been peer-reviewed, and its results are not established.
 
-**Paper:** [Blades: Compositional Capability Enhancement Through Hidden State Injection](https://github.com/Lumi-node/model-garage/raw/main/research/papers/blades/Blades_Compositional_Capability_Enhancement_Young2026.pdf)
+## What the draft claimed
 
-## Summary
+The draft proposed a "blade": a hidden-state modification extracted from a specialist model and injected into a generalist model at a chosen layer. From the January 2026 experiments it reported:
 
-The January 2026 experiments injected one model's hidden state into another and reported **+14.2% accuracy** on a medical reasoning task, from which the draft paper proposed seven principles for capability transfer. That gain did not hold on replication, and the principles are untested hypotheses; see the status note above.
+- a gain of +14.2% on a medical reasoning task;
+- a "layer N-4 rule" for the best injection layer;
+- that learned gating beats direct injection (+8.9%);
+- that vision to text transfer is incompatible, and that dimension mismatch loses information;
+- that blades from one domain add up and blades from different domains interfere;
+- that router bias gives selective expert activation in a mixture-of-experts model.
 
-## Key Finding
+## What stands
 
-A "blade" is a hidden state modification extracted from a specialist model and injected into a generalist model at a specific layer. This transfers capability without fine-tuning.
+Nothing about transfer. No blade effect has been measured with a baseline, a sham control and more than one seed.
 
-```
-Source model (specialist) → Extract hidden state → Inject into target → Improved capability
-```
+The tools used for the experiments, `extract`, `inject`, `snapshot` and `core.hooks`, work as code. That says nothing about whether the transfers help.
 
-## The 7 Rules of Capability Transfer { #the-7-rules }
+## Why it does not stand
 
-### 1. N-4 Layer Rule
+- **No blade was trained.** Every connector, gate and projection in the experiments was a randomly initialised module. The results describe random connectors, so they say nothing about trained ones. That applies to the negative results too, such as "vision to text is incompatible".
+- **The +14.2% did not hold on replication.** In the first run the baseline scored 31 of 56 and the injected model 39 of 56. In a second run the baseline scored 36 of 56 and the injected model 38 of 56. The untouched baseline moved by 5 hits between runs, more than the effect in the second run. The second run's gain is 2 hits of 56, which is +3.6%.
+- **Small, single, sampled runs.** Each condition ran once with sampled decoding. The test sets were small (about 8 questions) and scored by keyword match.
+- **No sham control.** Nothing showed that the injected content, rather than any perturbation at that layer, caused a change.
+- **The layer rule rests on one run.** The reported peak at layer 28 was 14 of 20 against 12 of 20 at layers 20, 24 and 26, with no baseline arm. In a separate run with a baseline, both layer 24 and layer 28 scored below baseline.
+- **The "same architecture" premise was wrong.** The two models share a hidden size but differ in vocabulary size and head count.
+- **The +8.9% for gating, the same-domain synergy numbers and the router-bias selectivity figure** come from the same kind of small single runs. The router-bias figure is a ratio of raw counts (15 to 9) after a bias was added by hand.
 
-Optimal injection point is at layer N-4 (87.5% depth).
+Source for these points: the lab's internal December 2026 review of the experiments (sections 3 and 4 and its appendix). That review is not part of this repository.
 
-| Injection Point | Success Rate |
-|-----------------|-------------|
-| Layer 4 (early) | 0% |
-| Layer N-4 (late) | **70%** (peak) |
-| Layer N+ (too late) | Degraded |
+The January working hypotheses are kept in [`research/BLADE_PRINCIPLES.md`](https://github.com/Lumi-node/model-garage/blob/main/research/BLADE_PRINCIPLES.md) as a record, not as guidance.
 
-### 2. Same-Dimension Requirement
+## Status of the files
 
-Source and target models must share the same hidden dimension for direct transfer. Dimension mismatch causes information loss (e.g., 3072 -> 640 = -8.2% accuracy).
+The paper PDF is kept as a record. It has not been revised, and where it disagrees with this page, this page is right.
 
-### 3. Capability Gap Principle
+[Blades: Compositional Capability Enhancement Through Hidden State Injection (PDF)](https://github.com/Lumi-node/model-garage/raw/main/research/papers/blades/Blades_Compositional_Capability_Enhancement_Young2026.pdf)
 
-Blade benefit is proportional to the capability gap between source and target:
+For injection code that is tested, see [Injection](../guides/injection.md).
 
-$$\text{improvement} \propto (\text{source\_capability} - \text{target\_capability})$$
+## Model Garage modules used
 
-Injecting into a model that's already stronger causes degradation (-6.2%).
-
-### 4. Gated > Identity
-
-Learned gating mechanisms outperform direct injection by **+8.9%**. Always use gated injection for production transfers.
-
-### 5. Same-Domain Synergy
-
-Multiple blades from the same domain synergize (**+27.8%**). Cross-domain blades interfere (**-27.8%**).
-
-### 6. MoE Router Control
-
-Router bias (strength 5-10) enables domain-selective expert activation. Achieves **1.67x selectivity** improvement for targeted expert routing.
-
-### 7. FFN Projection Works
-
-High-dimensional FFN outputs (14336d) can be projected to lower dimensions (960d) using magnitude-based truncation while maintaining functionality.
-
-## Best Results
-
-| Source | Target | Capability | Result | Method |
-|--------|--------|------------|--------|--------|
-| Phi-4-reasoning | MediPhi | Reasoning -> Medical | **+14.2%** | Gated @ L28 |
-| Layer sweep | MediPhi | Various | **70% @ L28** | N-4 rule |
-| rho-math-7b | Phi-mini-MoE | Router control | **1.67x selectivity** | Directional bias |
-
-## Using Blades in Model Garage
-
-```python
-from model_garage.inject.layer import LayerInjector
-
-# Load a pre-trained blade
-import torch
-blade = torch.load("research/pretrained-blades/sae_layer_6.pt")
-
-# Apply the N-4 rule: for a 32-layer model, inject at layer 28
-with LayerInjector(model) as injector:
-    injector.inject_custom_layer("model.layers.28", blade)
-    output = model.generate(input_ids, max_new_tokens=50)
-```
-
-## Model Garage Modules Used
-
-- `extract` — Component extraction from source models
-- `inject` — Hidden state injection into target models
-- `snapshot` — Capturing hidden states for blade training
-- `core.hooks` — Forward pass interception
+- `extract`: component extraction from source models
+- `inject`: hidden state injection into target models
+- `snapshot`: capturing hidden states
+- `core.hooks`: forward pass interception

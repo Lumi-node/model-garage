@@ -1,49 +1,46 @@
 # Learned Routers Don't Learn: MoE Miscalibration
 
-!!! warning "Status, December 2026: preliminary"
-    Not peer-reviewed. The measurements are from one model (Phi-mini-MoE), in two runs. The near-zero correlation between routing probability and expert quality appears in both runs. The per-domain "best expert" does not reproduce between them, so no specific expert should be cited. Other MoE models have not been tested.
+This draft paper measured whether a mixture-of-experts router sends tokens to the experts that do best. It has not been peer-reviewed. It covers one model, Phi-mini-MoE, and its one stable finding is a near-zero correlation.
 
-**Paper:** [Learned Routers Don't Learn: Expert Miscalibration in MoE Models](https://github.com/Lumi-node/model-garage/raw/main/research/papers/moe-miscalibration/Learned_Routers_Dont_Learn_MoE_Miscalibration_Young2026.pdf)
+## What the draft claimed
 
-## Summary
+- A near-zero Spearman correlation between routing probability and expert quality.
+- That a large share of expert, layer and domain combinations show specialization.
+- A named best expert for each domain.
+- That one expert (E2) takes more routing than the others in every domain.
+- That current routers are suboptimal and that quality-aware routing could give large gains.
 
-Per-layer expert isolation reveals that learned MoE routers show **Spearman rho = 0.069** between routing probability and expert quality. Despite **482/896** expert-layer-domain combinations showing statistically significant specialization (BH FDR, alpha=0.05), the router largely ignores this specialization.
+## What stands
 
-## Key Finding
+On Phi-mini-MoE, routing probability and expert quality are not correlated in a useful way. This appeared in two runs, and in both the confidence intervals span zero. It is a statement about one model. Other mixture-of-experts models have not been tested.
 
-MoE models have experts that genuinely specialize — but the learned router doesn't route tokens to the best expert for the task. The correlation between "how often the router picks an expert" and "how good that expert actually is" is near zero.
+## Which number comes from which run
 
-```
-Router says: "Expert 2 is best for this token"
-Reality:      Expert 5 performs best for this domain
-Correlation:  rho = 0.069 (essentially random)
-```
+| | First run (n=10 per cell) | Rerun (n=50 per cell) |
+|---|---|---|
+| Spearman rho, routing probability against expert quality | -0.017 | 0.069 |
+| Combinations significant after BH FDR correction (alpha 0.05) | 207 of 896 | 482 of 896 |
 
-## Methodology
+The PDF in this repository reports the first run (rho = -0.017, 207 of 896). The rerun used 5 times more data per cell, per-layer confidence intervals and a random-routing baseline. The paper was not updated to it. The repository's research README quotes the rerun's numbers (0.069 and 482 of 896).
 
-Using Model Garage's `analyze` module, the paper:
+No data file for the n=50 numbers is in this repository. They come from the lab's internal records.
 
-1. **Isolated individual experts** by hooking into MoE layers and routing all tokens to a single expert
-2. **Evaluated each expert** on domain-specific benchmarks
-3. **Compared expert quality rankings** against the router's routing probabilities
-4. **Applied statistical testing** (Benjamini-Hochberg FDR correction, alpha=0.05)
+## Why most of it does not stand
 
-## Key Results
+- **One model.** Nothing here says whether other routers behave this way.
+- **The named best experts did not reproduce.** The rerun names different best experts for math and science, and those winners are not significant after correction. Do not cite any specific expert.
+- **The significant count moved** from 207 to 482 of 896 between runs, so it depends strongly on the amount of data per cell.
+- **Reading "miscalibrated" as "badly designed" is untested.** A near-zero correlation in isolation does not show that routing quality could be improved. No experiment here tests a replacement router on downstream quality.
+- **It cannot be re-run as it stands.** The model's code needs an older version of the transformers library than the one the lab now uses.
 
-- **482/896** expert-layer-domain combinations show statistically significant specialization
-- Router probability vs expert quality correlation: **rho = 0.069**
-- Expert 2 (E2) shows dominance bias — receives disproportionate routing regardless of task
-- v4.0 experiment with 5x more evaluation data, per-layer confidence intervals, and random baselines: the near-zero correlation appears again, and the per-domain best experts do not reproduce
+## Status of the files
 
-## Implications
+The paper PDF is kept as a record. It has not been revised, and where it disagrees with this page, this page is right.
 
-1. **Current MoE routers are suboptimal** — there's significant room for improvement
-2. **Expert specialization is real** — the capacity for domain-specific routing exists
-3. **Router redesign could yield large gains** — quality-aware routing could substantially improve MoE performance
-4. **Model Garage enables this analysis** — per-expert isolation at scale was previously impractical
+[Learned Routers Don't Learn: Expert Miscalibration in MoE Models (PDF)](https://github.com/Lumi-node/model-garage/raw/main/research/papers/moe-miscalibration/Learned_Routers_Dont_Learn_MoE_Miscalibration_Young2026.pdf)
 
-## Model Garage Modules Used
+## Model Garage modules used
 
-- `analyze` — Activation analysis and expert performance measurement
-- `core.hooks` — Layer-level interception for expert isolation
-- `registry` — Model decomposition and expert enumeration
+- `analyze`: activation analysis and expert performance measurement
+- `core.hooks`: layer-level interception for expert isolation
+- `registry`: model decomposition and expert enumeration

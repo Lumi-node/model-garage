@@ -1,68 +1,36 @@
 # Sparse Pathways: Domain-Aware Neuron Routing
 
-!!! warning "Status, December 2026: the efficiency result is withdrawn"
-    Not peer-reviewed. The activation statistics on this page are descriptive and come from 5 to 8 prompts per domain. The benchmark behind the compute-reduction estimate was invalid: the sparsity mask was not applied to the model, so every sparsity level scored the same dense model. No speed-up or quality-retention figure stands until a mask is applied, verified and re-scored.
+This draft paper looked at which feed-forward neurons activate for which domain, and proposed skipping neurons to save compute. It has not been peer-reviewed. Its efficiency result is withdrawn.
 
-**Paper:** [Sparse Pathways: Domain-Aware Neuron Routing for Efficient Inference](https://github.com/Lumi-node/model-garage/raw/main/research/papers/sparse-pathways/Sparse_Pathways_Domain_Aware_Neuron_Routing_Young2026.pdf)
+## What the draft claimed
 
-## Summary
+- About 50% of late-layer neurons show domain specialization.
+- A correlation of r = 0.999 between model scale and degree of specialization.
+- That skipping domain-negative neurons would cut compute by 2-4x, skipping 50-75% of feed-forward work while maintaining accuracy.
+- That negative selection (removing neurons that hurt a domain) beats positive selection.
+- A report of "70% sparsity with 0% quality loss".
 
-FFN neurons exhibit strong domain specialization (~50% in late layers), with **r=0.999 correlation** between model scale and specialization degree. The paper demonstrates **2-4x potential compute reduction** via negative neuron selection — skipping neurons that hurt performance on a given domain.
+## What stands
 
-## Key Finding
+Only the activation statistics, as descriptions. They record which neurons were active for which prompts. They come from 5 to 8 prompts per domain, so they are small samples. The scale correlation and the "50% in late layers" figure have not been re-measured, and they are not evidence about speed or quality.
 
-Individual FFN neurons are not general-purpose. Many neurons activate strongly for specific domains (medical, legal, code) and weakly or negatively for others. By identifying and skipping domain-negative neurons, you can reduce compute while maintaining or improving accuracy.
+## Why it does not stand
 
-```
-All neurons active:    100% compute, baseline accuracy
-Domain-aware routing:  25-50% compute, maintained accuracy
-```
+- **The sparsity mask was never applied to the model.** The v1 benchmark passed `sparsity` as a parameter and never changed the model. Every sparsity level ran the same dense model. This is why its tables show identical accuracy at 0%, 30%, 50% and 70% sparsity (0.565 on TriviaQA at every level).
+- So "70% sparsity, 0% loss", "maintained accuracy", "skip 50-75%" and "2-4x compute reduction" are not supported by any measurement.
+- The claim that negative selection beats positive selection has no supporting measurement on this page's sources.
+- Later work on this question consists of pilots only. No mask has been applied, verified by reading it back from the model, and re-scored.
 
-## Key Results
+Source: the lab's internal December 2026 review (section 3) and the paper's own correction note. Neither is part of this repository.
 
-- **~50% of late-layer neurons** show domain specialization
-- **r = 0.999** correlation between model scale and neuron specialization degree
-- Larger models have more specialized neurons (more "experts" emerge naturally)
-- **2-4x potential compute reduction** by skipping domain-negative neurons
-- Negative selection (removing harmful neurons) outperforms positive selection (keeping helpful ones)
+## Status of the files
 
-## Scale-Specialization Correlation
+The paper PDF is kept as a record. It has not been revised, and where it disagrees with this page, this page is right.
 
-| Model Size | Specialization Degree |
-|------------|----------------------|
-| Small (125M) | Low |
-| Medium (1.3B) | Moderate |
-| Large (7B+) | High (~50% in late layers) |
+[Sparse Pathways: Domain-Aware Neuron Routing for Efficient Inference (PDF)](https://github.com/Lumi-node/model-garage/raw/main/research/papers/sparse-pathways/Sparse_Pathways_Domain_Aware_Neuron_Routing_Young2026.pdf)
 
-The correlation is near-perfect (r = 0.999), suggesting specialization is an emergent property of scale.
+## Model Garage modules used
 
-## Negative Neuron Selection
-
-The key insight: rather than finding neurons that *help* a domain (positive selection), it's more effective to find neurons that *hurt* a domain (negative selection) and skip them.
-
-```python
-# Conceptual approach using Model Garage
-from model_garage.snapshot.capture import SnapshotCapture
-from model_garage.core.hooks import HookManager
-
-# Capture neuron activations per domain
-capture = SnapshotCapture(model)
-medical_snapshots = capture.run(medical_inputs, layers=all_ffn_layers)
-general_snapshots = capture.run(general_inputs, layers=all_ffn_layers)
-
-# Identify domain-negative neurons
-# (neurons whose activation correlates with worse performance on medical tasks)
-```
-
-## Implications
-
-1. **Efficient inference** — Skip 50-75% of FFN computation for domain-specific tasks
-2. **Dynamic routing** — Route tokens through domain-appropriate neuron subsets at runtime
-3. **Model compression** — Prune domain-irrelevant neurons for specialized deployments
-4. **Understanding emergence** — Specialization increases predictably with scale
-
-## Model Garage Modules Used
-
-- `analyze` — Per-neuron activation measurement across domains
-- `snapshot` — Hidden state capture at FFN granularity
-- `core.hooks` — Neuron-level interception during forward passes
+- `analyze`: per-neuron activation measurement across domains
+- `snapshot`: hidden state capture at feed-forward granularity
+- `core.hooks`: neuron-level interception during forward passes
